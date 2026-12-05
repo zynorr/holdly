@@ -50,7 +50,7 @@ If `npm install` reports a peer-dependency conflict, confirm you are using npm (
 
 ### Configure
 
-The UI reads `VITE_APP_URL` when it builds a placeholder deal link. It falls back to `https://demo.holdly.test` if the variable is missing, but the API’s env schema requires both `APP_URL` and `VITE_APP_URL`, so set them now.
+The UI reads `VITE_APP_URL` at build time when it creates a placeholder deal link. It falls back to `https://demo.holdly.test` if the variable is missing. The API does not require `VITE_APP_URL` or an `APP_URL`; the server only validates its own optional variables.
 
 ```powershell
 # Windows PowerShell
@@ -105,14 +105,13 @@ Start from the same `.env`:
 ```dotenv
 NODE_ENV=development
 PORT=3002
-APP_URL=http://localhost:3003
 VITE_APP_URL=http://localhost:3003
 DATABASE_URL=postgresql://holdly:change-me@localhost:5432/holdly?schema=public
 FIBER_RPC_URL=http://127.0.0.1:8237
 LOG_LEVEL=info
 ```
 
-`APP_URL` is required by the server env schema even though the current API does not read it. `VITE_APP_URL` is used by the frontend and is also required by the server schema.
+`VITE_APP_URL` is read only by the frontend at build time. The API does not require it, and there is no server `APP_URL` variable.
 
 ### Create the database
 
@@ -239,7 +238,7 @@ npm run build
 Expected:
 
 - `npm run lint` — `tsc --noEmit` passes with no output.
-- `npm test` — **30 tests** pass (5 money, 12 state machine, 4 hold policy, 9 reconcile).
+- `npm test` — **58 tests** pass (7 money, 17 state machine, 7 hold policy, 18 reconcile, 9 Fiber client).
 - `npm run build` — Vite writes `dist/`.
 
 For the responsive smoke check, start the UI first, then:
@@ -270,10 +269,10 @@ The sweep writes screenshots to the OS temp folder under `opencode/ui-sweep`. It
 
 ### The API exits immediately
 
-`src/server/env.ts` parses the environment with Zod and throws if a required variable is missing. The most common cause is a missing `.env` or a missing `APP_URL` / `VITE_APP_URL`.
+`src/server/env.ts` parses the environment with Zod and throws when a variable has an invalid value. No secret is required for the mock UI; if the API exits, check for a malformed `PORT`, `FIBER_RPC_URL`, or `LOG_LEVEL`, and confirm `.env` exists.
 
 ```bash
-# Confirm the file exists and contains both values
+# Confirm the file exists and contains valid values
 cat .env
 ```
 

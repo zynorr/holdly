@@ -4,9 +4,15 @@ import { Money } from '../components/holdly/Money';
 import { StateBadge } from '../components/holdly/StateBadge';
 import { Button, buttonClasses } from '../components/ui/button';
 import { Card, CardContent, CardHeader } from '../components/ui/card';
-import { DEMO_CONVERSION_LABEL, TESTNET_DISCLAIMER } from '../features/deals/constants';
+import {
+  BUYER_FEE_BPS,
+  CREATOR_CASHOUT_FEE_BPS,
+  CREATOR_ESCROW_FEE_BPS,
+  DEMO_CONVERSION_LABEL,
+  TESTNET_DISCLAIMER,
+} from '../features/deals/constants';
 import { formatDateTimeUtc, getDealById, isDealState } from '../features/deals/mock-data';
-import { calculateDealFees } from '../features/deals/money';
+import { calculateDealFees, formatBpsPercent } from '../features/deals/money';
 
 function ReceiptRow({
   label,
@@ -121,7 +127,7 @@ export function ReceiptPage() {
             <ReceiptRow label="Project gross amount">
               <Money amountUsdCents={fees.grossUsdCents} className="font-medium text-[#111111]" />
             </ReceiptRow>
-            <ReceiptRow label="Client service fee (4.5%)">
+            <ReceiptRow label={`Client service fee (${formatBpsPercent(BUYER_FEE_BPS)})`}>
               <Money amountUsdCents={fees.buyerFeeCents} className="text-[#111111]" />
             </ReceiptRow>
             <ReceiptRow label="Client total paid (demo)" strong>
@@ -130,7 +136,7 @@ export function ReceiptPage() {
           </div>
 
           <div className="space-y-3 border-t border-dashed border-[#DCDCD8] pt-5">
-            <ReceiptRow label="Creator escrow fee (3.0%)">
+            <ReceiptRow label={`Creator escrow fee (${formatBpsPercent(CREATOR_ESCROW_FEE_BPS)})`}>
               <span className="font-mono-tabular text-[#535353]">
                 −<Money amountUsdCents={fees.creatorEscrowFeeCents} className="inline" />
               </span>
@@ -145,7 +151,7 @@ export function ReceiptPage() {
             </ReceiptRow>
             {deal.cashoutCompleted ? (
               <>
-                <ReceiptRow label="M-Pesa cash-out fee (2.0%)">
+                <ReceiptRow label={`M-Pesa cash-out fee (${formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)})`}>
                   <span className="font-mono-tabular text-[#535353]">
                     −<Money amountUsdCents={fees.creatorCashoutFeeCents} className="inline" />
                   </span>
@@ -155,7 +161,7 @@ export function ReceiptPage() {
                 </ReceiptRow>
               </>
             ) : (
-              <ReceiptRow label="Optional M-Pesa cash-out (if selected: 2.0% fee)">
+              <ReceiptRow label={`Optional M-Pesa cash-out (if selected: ${formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)} fee)`}>
                 <Money amountUsdCents={fees.creatorNetAfterCashoutCents} className="text-xs text-[#535353]" />
               </ReceiptRow>
             )}

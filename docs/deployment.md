@@ -157,17 +157,17 @@ Options:
 
 ### Required environment
 
+The API needs no secret to start; `DATABASE_URL` is optional, and `FIBER_RPC_URL` defaults to localhost. A production API process typically sets:
+
 ```dotenv
 NODE_ENV=production
 PORT=3002
-APP_URL=https://app.example.com
-VITE_APP_URL=https://app.example.com
 DATABASE_URL=postgresql://holdly:...@db.internal:5432/holdly?schema=public
 FIBER_RPC_URL=http://fiber-merchant.internal:8237
 LOG_LEVEL=info
 ```
 
-`APP_URL` is required by the server env schema but is not read by the current API. `VITE_APP_URL` is also required by the schema. Set both to the public origin.
+`VITE_APP_URL` is a separate frontend build-time value; set it when building the SPA, not on the API server. There is no server `APP_URL` variable.
 
 ### Reverse proxy
 
@@ -300,8 +300,7 @@ Until that is resolved, the deployment is CKB-only for the proven leg. Do not cl
 |---|---|---|---|
 | `NODE_ENV` | `development` | `production` | Controls Prisma’s global client cache and logger behavior. |
 | `PORT` | `3002` | Provided by the platform | The API listens on this port. |
-| `APP_URL` | `http://localhost:3003` | Public HTTPS origin | Required by the schema; not read by the current API. |
-| `VITE_APP_URL` | `http://localhost:3003` | Public HTTPS origin | Inlined into the frontend at build time. |
+| `VITE_APP_URL` | `http://localhost:3003` | Public HTTPS origin | Frontend build-time value only; not read by the API. |
 | `DATABASE_URL` | Local PostgreSQL | Private PostgreSQL with TLS | Optional for the mock UI; required for the lookup route. |
 | `FIBER_RPC_URL` | `http://127.0.0.1:8237` | Private merchant RPC | Health check only. Never public. |
 | `FIBER_BUYER_RUSD_ADDRESS` | Unset | Testnet address | Reserved; not read by the app. |
@@ -349,8 +348,10 @@ This is a prototype. The checklist is what must be true **before** handling real
 - [ ] The merchant/escrow node is separate from the creator node.
 - [ ] Channel liquidity and TLC expiry are monitored.
 - [ ] The app cancels at the business deadline; it does not rely on invoice expiry after `Received`.
+- [ ] Hold invoices set `hash_algorithm: "sha256"` to match the app’s SHA-256 preimage commitment.
+- [ ] `required_hold_at` is enforced, and a missing, short, or already-expired TLC raises the correct alert/refund path.
 - [ ] The RUSD UDT lifecycle is proven before it is advertised.
-- [ ] The on-chain RUSD decimals are verified before any base-unit value is treated as production-correct. The UI currently uses 6 decimals; `docs/fiber.md` lists 8.
+- [ ] The on-chain RUSD decimals are verified before any base-unit value is treated as production-correct. The app currently uses the documented 8 decimals (`RUSD_DECIMALS = 8`), but that value has not been independently read on-chain.
 
 ### Operations
 
@@ -427,7 +428,7 @@ These are the blockers between this repository and a production-shaped deploymen
 2. **No UI → API wiring**; the SPA uses mock fixtures.
 3. **No API → Fiber wiring**; only `node_info` is called.
 4. **RUSD leg unproven**; the faucet is broken and the buyer node has 0 RUSD.
-5. **RUSD decimals conflict**: the UI uses 6; `docs/fiber.md` lists 8 from the pinned testnet configuration and official guide. Verify the on-chain value before changing the UI constants.
+5. **RUSD decimals not independently verified**: the app uses the documented 8 decimals from the pinned testnet configuration and official guide. Read the on-chain value before treating base-unit amounts as production-correct.
 6. **No migrations directory**; create and commit the initial migration before a durable deployment.
 7. **No auth, rate limits, idempotency, CORS, or audit middleware.**
 8. **No preimage encryption or storage.**

@@ -25,6 +25,7 @@ export const ALLOWED_TRANSITIONS: readonly AllowedTransition[] = [
   { from: 'DRAFT', to: 'AWAITING_PAYMENT', actor: 'CREATOR', guard: 'required_fields_valid_amount_positive' },
   { from: 'AWAITING_PAYMENT', to: 'FUNDS_LOCKED', actor: 'SYSTEM', guard: 'invoice_received' },
   { from: 'AWAITING_PAYMENT', to: 'EXPIRED', actor: 'SYSTEM', guard: 'invoice_expired' },
+  { from: 'AWAITING_PAYMENT', to: 'REFUNDED', actor: 'SYSTEM', guard: 'hold_too_short' },
   { from: 'FUNDS_LOCKED', to: 'DELIVERED', actor: 'CREATOR', guard: 'delivery_exists_before_deadline' },
   { from: 'FUNDS_LOCKED', to: 'REFUNDED', actor: 'CREATOR', guard: 'cancellation_allowed_invoice_not_settled' },
   { from: 'DELIVERED', to: 'RELEASED', actor: 'BUYER', guard: 'buyer_approved_invoice_received' },
@@ -48,6 +49,8 @@ export interface TransitionContext {
   evidenceSupportsCreator?: boolean;
   evidenceSupportsBuyer?: boolean;
   holdDeadlineReached?: boolean;
+  holdTooShort?: boolean;
+  tlcExpired?: boolean;
 }
 
 export type TransitionOutcome =
@@ -79,7 +82,7 @@ function guardSatisfied(guard: string, context: TransitionContext): boolean {
     case 'required_fields_valid_amount_positive':
       return context.requiredFieldsValid === true;
     case 'invoice_received':
-      return context.invoiceState === 'RECEIVED';
+      return context.invoiceState === 'RECEIVED' && context.tlcExpired !== true;
     case 'invoice_expired':
       return context.invoiceState === 'EXPIRED';
     case 'delivery_exists_before_deadline':
@@ -96,8 +99,10 @@ function guardSatisfied(guard: string, context: TransitionContext): boolean {
       return context.evidenceSupportsCreator === true;
     case 'evidence_supports_buyer':
       return context.evidenceSupportsBuyer === true;
+    case 'hold_too_short':
+      return context.holdTooShort === true;
     case 'hold_deadline_reached_or_tlc_expired':
-      return context.holdDeadlineReached === true;
+      return context.holdDeadlineReached === true || context.tlcExpired === true;
     default:
       return false;
   }

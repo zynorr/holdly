@@ -1,4 +1,5 @@
-import type { ErrorCode } from '../errors';
+import { z } from 'zod';
+import type { FiberInvoiceState } from '../../features/deals/types';
 import { AppError } from '../errors';
 import { env } from '../env';
 
@@ -17,18 +18,147 @@ export interface FiberRpcResultBody {
 const FIBER_RPC_URL: string = env.FIBER_RPC_URL;
 const FIBER_TIMEOUT_MS: number = 10_000;
 
+const hash256Schema = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
+
+const nodeInfoSchema = z
+  .object({
+    pubkey: z.string().min(1),
+    version: z.string().min(1),
+  })
+  .passthrough();
+
+export type FiberNodeInfo = z.infer<typeof nodeInfoSchema>;
+
+/**
+ * Fiber v0.10.1 serializes its invoice status enum as `Open`, `Received`,
+ * `Paid`, `Cancelled`, or `Expired`. The app stores the uppercase form.
+ */
+const FIBER_INVOICE_STATUSES = ['Open', 'Received', 'Paid', 'Cancelled', 'Expired'] as const;
+export type FiberInvoiceStatusWire = (typeof FIBER_INVOICE_STATUSES)[number];
+const fiberInvoiceStatusSchema = z.enum(FIBER_INVOICE_STATUSES);
+
+const INVOICE_STATE_MAP: Record<FiberInvoiceStatusWire, FiberInvoiceState> = {
+  Open: 'OPEN',
+  Received: 'RECEIVED',
+  Paid: 'PAID',
+  Cancelled: 'CANCELLED',
+  Expired: 'EXPIRED',
+};
+
+export function toAppInvoiceState(status: FiberInvoiceStatusWire): FiberInvoiceState {
+  return INVOICE_STATE_MAP[status];
+}
+
+const getInvoiceResultSchema = z
+  .object({
+    invoice_address: z.string().min(1),
+    invoice: z.unknown(),
+    status: fiberInvoiceStatusSchema,
+  })
+  .passthrough();
+
+export type FiberInvoiceResult = z.infer<typeof getInvoiceResultSchema>;
+
+const pendingTlcSchema = z
+  .object({
+    id: z.number().int().nonnegative(),
+    // u128 may arrive as a JSON number or a string; the app does not use it here.
+    amount: z.union([z.number(), z.string()]),
+    payment_hash: hash256Schema,
+    // Unix milliseconds. docs/fiber.md §4.5 observed ~172h remaining for a 7-day hold.
+    expiry: z.number().int().nonnegative(),
+    status: z.unknown().optional(),
+  })
+  .passthrough();
+
+const channelSchema = z
+  .object({
+    channel_id: hash256Schema,
+    pending_tlcs: z.array(pendingTlcSchema).default([]),
+  })
+  .passthrough();
+
+const listChannelsResultSchema = z
+  .object({
+    channels: z.array(channelSchema),
+  })
+  .passthrough();
+
+export type FiberPendingTlc = z.infer<typeof pendingTlcSchema>;
+export type FiberChannel = z.infer<typeof channelSchema>;
+
 export type FiberHealth = { status: 'ok' | 'down' };
+
+export async function getNodeInfo(): Promise<FiberNodeInfo> {
+  return nodeInfoSchema.parse(await fiberRpc('node_info', []));
+}
 
 export async function checkFiberHealth(): Promise<FiberHealth> {
   try {
-    await fiberRpc('node_info', {});
+    await getNodeInfo();
     return { status: 'ok' };
   } catch {
     return { status: 'down' };
   }
 }
 
-export async function fiberRpc<T>(method: string, params: unknown): Promise<T> {
+export async function getInvoice(paymentHash: string): Promise<FiberInvoiceResult> {
+  const result = await fiberRpc('get_invoice', [{ payment_hash: paymentHash }]);
+  return getInvoiceResultSchema.parse(result);
+}
+
+export async function listChannels(): Promise<FiberChannel[]> {
+  const result = await fiberRpc('list_channels', []);
+  return listChannelsResultSchema.parse(result).channels;
+}
+
+/**
+ * Finds the held TLC expiry for an invoice by matching the payment hash across
+ * `list_channels.pending_tlcs`. The returned Date is derived from Fiber's Unix
+ * millisecond `expiry` field; it is not the invoice's payment `expiry`.
+ *
+ * If more than one pending TLC shares the hash (for example a retry), the
+ * latest expiry is returned. Callers must still check the TLC status before
+ * treating the payment as final.
+ */
+export async function findPendingTlcExpiryAt(paymentHash: string): Promise<Date | null> {
+  const normalized = paymentHash.toLowerCase();
+  let latestExpiry: number | null = null;
+
+  for (const channel of await listChannels()) {
+    for (const tlc of channel.pending_tlcs) {
+      if (tlc.payment_hash.toLowerCase() !== normalized) {
+        continue;
+      }
+      if (latestExpiry === null || tlc.expiry > latestExpiry) {
+        latestExpiry = tlc.expiry;
+      }
+    }
+  }
+
+  return latestExpiry === null ? null : new Date(latestExpiry);
+}
+
+export async function settleInvoice(paymentHash: string, paymentPreimage: string): Promise<void> {
+  await fiberRpc('settle_invoice', [
+    { payment_hash: paymentHash, payment_preimage: paymentPreimage },
+  ]);
+}
+
+export async function cancelInvoice(paymentHash: string): Promise<FiberInvoiceResult> {
+  const result = await fiberRpc('cancel_invoice', [{ payment_hash: paymentHash }]);
+  return getInvoiceResultSchema.parse(result);
+}
+
+/**
+ * Fiber's JSON-RPC server (jsonrpsee) expects `params` to be an array, even for
+ * no-argument methods. `node_info` must use `[]`, not `{}`.
+ */
+export async function fiberRpc<T>(method: string, params: readonly unknown[]): Promise<T> {
+  if (!Array.isArray(params)) {
+    throw new AppError('INTERNAL', `Fiber RPC ${method} params must be an array`, 500);
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FIBER_TIMEOUT_MS);
 
@@ -46,7 +176,12 @@ export async function fiberRpc<T>(method: string, params: unknown): Promise<T> {
 
     const body = (await response.json()) as FiberRpcResultBody;
     if (body.error) {
-      throw new AppError('FIBER_UNAVAILABLE', `Fiber RPC ${method} failed: ${body.error.message}`, 503, body.error);
+      throw new AppError(
+        'FIBER_UNAVAILABLE',
+        `Fiber RPC ${method} failed (${body.error.code}): ${body.error.message}`,
+        503,
+        body.error,
+      );
     }
 
     return body.result as T;

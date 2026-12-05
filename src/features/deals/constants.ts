@@ -13,10 +13,17 @@ export const DEMO_RUSD_PER_USD = 1 as const;
 export const DEMO_CONVERSION_LABEL = '1 RUSD = 1 USD (demo conversion)';
 
 /**
- * 1 RUSD = 1,000,000 base units (6 decimals), so 1 USD cent = 10,000 base units.
+ * Testnet RUSD is an 8-decimal UDT (docs/fiber.md §6):
+ * 1 RUSD = 100,000,000 base units.
  */
-export const RUSD_DECIMALS = 6;
-export const RUSD_BASE_UNITS_PER_CENT = 10_000n;
+export const RUSD_DECIMALS = 8;
+export const RUSD_BASE_UNITS_PER_RUSD = 10n ** BigInt(RUSD_DECIMALS);
+
+/**
+ * The demo assumes 1 RUSD = 1 USD, so 1 USD cent = 1,000,000 RUSD base units.
+ * Derive this from the decimal scale instead of repeating the magic number.
+ */
+export const RUSD_BASE_UNITS_PER_CENT = RUSD_BASE_UNITS_PER_RUSD / 100n;
 
 export const BUYER_FEE_BPS = 450; // 4.5%
 export const CREATOR_ESCROW_FEE_BPS = 300; // 3.0%

@@ -18,9 +18,29 @@ import {
   Smartphone,
   Wallet,
 } from 'lucide-react';
+import {
+  BUYER_FEE_BPS,
+  DEMO_CONVERSION_LABEL,
+  TOTAL_CASHOUT_BPS,
+  TOTAL_KEEP_RUSD_BPS,
+} from '../../features/deals/constants';
+import {
+  calculateDealFees,
+  formatBpsPercent,
+  formatUsdFromCents,
+} from '../../features/deals/money';
+import type { DealState } from '../../features/deals/types';
 import { cn } from '../../lib/utils';
 import { StateBadge } from './StateBadge';
-import type { DealState } from '../../features/deals/types';
+
+const EXAMPLE_FEES = calculateDealFees(75_000);
+const EXAMPLE_GROSS = formatUsdFromCents(EXAMPLE_FEES.grossUsdCents);
+const EXAMPLE_CLIENT_TOTAL = formatUsdFromCents(EXAMPLE_FEES.buyerTotalDueCents);
+const EXAMPLE_KEEP_RUSD = formatUsdFromCents(EXAMPLE_FEES.creatorNetAfterEscrowCents);
+const EXAMPLE_CASHOUT = formatUsdFromCents(EXAMPLE_FEES.creatorNetAfterCashoutCents);
+const BUYER_FEE_PERCENT = formatBpsPercent(BUYER_FEE_BPS);
+const KEEP_RUSD_ALL_IN_PERCENT = formatBpsPercent(TOTAL_KEEP_RUSD_BPS);
+const CASHOUT_ALL_IN_PERCENT = formatBpsPercent(TOTAL_CASHOUT_BPS);
 
 interface FlowStage {
   id: string;
@@ -41,7 +61,7 @@ const FLOW_STAGES: readonly FlowStage[] = [
     number: '01',
     title: 'Create and share a deal link',
     summary:
-      'Set exact deliverables, a 5-day deadline, and a $750.00 project price. Share one Holdly link with your client.',
+      `Set exact deliverables, a 5-day deadline, and a ${EXAMPLE_GROSS} project price. Share one Holdly link with your client.`,
     tag: 'Creator · Nairobi',
     dealState: 'AWAITING_PAYMENT',
     chipLabel: 'Link ready · demo setup',
@@ -54,11 +74,11 @@ const FLOW_STAGES: readonly FlowStage[] = [
     number: '02',
     title: 'Client payment enters escrow',
     summary:
-      'Client checkout totals $783.75 ($750.00 + 4.5% fee). The $750.00 principal is held before work begins.',
+      `Client checkout totals ${EXAMPLE_CLIENT_TOTAL} (${EXAMPLE_GROSS} + ${BUYER_FEE_PERCENT} fee). The ${EXAMPLE_GROSS} principal is held before work begins.`,
     tag: 'Escrow · Funds locked',
     dealState: 'FUNDS_LOCKED',
-    chipLabel: '$750.00 locked · 4.5% client fee',
-    packetText: '$750.00 held',
+    chipLabel: `${EXAMPLE_GROSS} locked · ${BUYER_FEE_PERCENT} client fee`,
+    packetText: `${EXAMPLE_GROSS} held`,
     packetPosition: 50,
     tone: 'violet',
   },
@@ -80,11 +100,11 @@ const FLOW_STAGES: readonly FlowStage[] = [
     number: '04',
     title: 'Released on client approval',
     summary:
-      'Client approves delivery to release $727.50 in RUSD (7.5% all-in), with optional mock M-Pesa cash-out ($712.50).',
+      `Client approves delivery to release ${EXAMPLE_KEEP_RUSD} in RUSD (${KEEP_RUSD_ALL_IN_PERCENT} all-in), with optional mock M-Pesa cash-out (${EXAMPLE_CASHOUT}).`,
     tag: 'Payout · RUSD or M-Pesa',
     dealState: 'RELEASED',
-    chipLabel: '7.5% RUSD · 9.5% M-Pesa',
-    packetText: '$727.50 RUSD',
+    chipLabel: `${KEEP_RUSD_ALL_IN_PERCENT} RUSD · ${CASHOUT_ALL_IN_PERCENT} M-Pesa`,
+    packetText: `${EXAMPLE_KEEP_RUSD} RUSD`,
     packetPosition: 84,
     tone: 'emerald',
   },
@@ -147,7 +167,7 @@ export function EscrowFlow3D() {
             </span>
           </div>
           <p className="text-sm sm:text-[15px] text-[#535353] leading-relaxed">
-            Follow a $750.00 creative deal from link creation to client payment, 48-hour review,
+            Follow a {EXAMPLE_GROSS} creative deal from link creation to client payment, 48-hour review,
             and release on approval.
           </p>
         </div>
@@ -326,7 +346,7 @@ export function EscrowFlow3D() {
                   <span className="text-xs sm:text-sm font-semibold text-white truncate max-w-full">
                     London, UK
                   </span>
-                  <span className="text-xs font-mono-tabular text-[#E5E5E5]">$783.75</span>
+                  <span className="text-xs font-mono-tabular text-[#E5E5E5]">{EXAMPLE_CLIENT_TOTAL}</span>
                 </div>
 
                 <div className="flex flex-col items-center gap-1 text-center">
@@ -370,7 +390,7 @@ export function EscrowFlow3D() {
                     Nairobi, KE
                   </span>
                   <span className="text-xs font-mono-tabular text-[#34D399] whitespace-nowrap">
-                    $727.50
+                    {EXAMPLE_KEEP_RUSD}
                   </span>
                 </div>
               </div>
@@ -446,7 +466,7 @@ export function EscrowFlow3D() {
                         https://demo.holdly.test/d/tok-northstar
                       </span>
                       <span className="font-mono-tabular font-semibold text-[#111111] shrink-0">
-                        $750.00
+                        {EXAMPLE_GROSS}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[#535353]">
@@ -461,9 +481,9 @@ export function EscrowFlow3D() {
                     <div className="rounded-[2px] bg-[#F5F3FF] border border-[#DDD6FE] p-3">
                       <p className="text-[#5B21B6] font-medium">Client checkout (demo)</p>
                       <p className="font-mono-tabular text-lg font-bold text-[#111111] mt-0.5">
-                        $783.75
+                        {EXAMPLE_CLIENT_TOTAL}
                       </p>
-                      <p className="text-[#535353] mt-0.5">$750.00 + 4.5% fee</p>
+                      <p className="text-[#535353] mt-0.5">{EXAMPLE_GROSS} + {BUYER_FEE_PERCENT} fee</p>
                     </div>
                     <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-3">
                       <p className="text-[#535353] font-medium">Hold status</p>
@@ -502,19 +522,19 @@ export function EscrowFlow3D() {
                     <div className="rounded-[2px] bg-[#ECFDF5] border border-[#A7F3D0] p-3">
                       <p className="text-[#047857] font-medium inline-flex items-center gap-1.5">
                         <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                        Keep RUSD (7.5% all-in)
+                        Keep RUSD ({KEEP_RUSD_ALL_IN_PERCENT} all-in)
                       </p>
                       <p className="font-mono-tabular text-lg font-bold text-[#111111] mt-0.5">
-                        $727.50
+                        {EXAMPLE_KEEP_RUSD}
                       </p>
                     </div>
                     <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-3">
                       <p className="text-[#535353] font-medium inline-flex items-center gap-1.5">
                         <Smartphone className="h-3.5 w-3.5 text-[#6D28D9]" aria-hidden="true" />
-                        Mock M-Pesa (9.5% all-in)
+                        Mock M-Pesa ({CASHOUT_ALL_IN_PERCENT} all-in)
                       </p>
                       <p className="font-mono-tabular text-lg font-bold text-[#111111] mt-0.5">
-                        $712.50
+                        {EXAMPLE_CASHOUT}
                       </p>
                     </div>
                   </div>
@@ -523,7 +543,7 @@ export function EscrowFlow3D() {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#535353] pt-1">
                   <span>UI preview — no payment was created</span>
                   <span className="font-mono-tabular font-medium text-[#111111]">
-                    1 RUSD = 1 USD (demo conversion)
+                     {DEMO_CONVERSION_LABEL}
                   </span>
                 </div>
               </motion.div>

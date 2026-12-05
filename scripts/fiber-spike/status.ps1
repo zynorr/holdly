@@ -10,14 +10,16 @@ function Invoke-Rpc {
     param(
         [string]$Url,
         [string]$Method,
-        [object]$Params = @{}
+        # Fiber's JSON-RPC server expects an array. No-argument methods must send
+        # `[]`; typed methods pass a single hashtable, e.g. @(@{ payment_hash = $hash }).
+        [object[]]$Params = @()
     )
 
     $body = @{
         jsonrpc = '2.0'
         id      = 1
         method  = $Method
-        params  = @($Params)
+        params  = $Params
     } | ConvertTo-Json -Depth 10
 
     return Invoke-RestMethod -Uri $Url -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 5

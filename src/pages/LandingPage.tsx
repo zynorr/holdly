@@ -6,10 +6,22 @@ import { EscrowReceiptSlip } from '../components/holdly/EscrowReceiptSlip';
 import { FeeBreakdown } from '../components/holdly/FeeBreakdown';
 import { StateBadge } from '../components/holdly/StateBadge';
 import { buttonClasses } from '../components/ui/button';
-import { HOLDLY_DESCRIPTOR, TESTNET_DISCLAIMER } from '../features/deals/constants';
+import {
+  BUYER_FEE_BPS,
+  CREATOR_CASHOUT_FEE_BPS,
+  CREATOR_ESCROW_FEE_BPS,
+  HOLDLY_DESCRIPTOR,
+  TESTNET_DISCLAIMER,
+  TOTAL_CASHOUT_BPS,
+  TOTAL_KEEP_RUSD_BPS,
+} from '../features/deals/constants';
+import { formatBpsPercent, calculateDealFees, formatUsdFromCents } from '../features/deals/money';
 
 export function LandingPage() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const exampleFees = calculateDealFees(75_000);
+  const keepRusdAllInPercent = formatBpsPercent(TOTAL_KEEP_RUSD_BPS);
+  const cashoutAllInPercent = formatBpsPercent(TOTAL_CASHOUT_BPS);
 
   return (
     <div className="w-full">
@@ -89,7 +101,7 @@ export function LandingPage() {
                 <div>
                   <p className="text-[#C4C4C0]">[All-in RUSD / M-Pesa fee]</p>
                   <p className="text-sm sm:text-base font-semibold text-[#C4B5FD] mt-1 whitespace-nowrap">
-                    7.5% / 9.5%
+                    {keepRusdAllInPercent} / {cashoutAllInPercent}
                   </p>
                 </div>
               </div>
@@ -193,9 +205,10 @@ export function LandingPage() {
                 </h2>
               </div>
               <p className="text-sm sm:text-[15px] text-[#535353] leading-relaxed">
-                Every fee applies to the gross project amount. Clients pay a 4.5% service fee at
-                checkout; creators pay 3.0% escrow on approval, plus 2.0% only when cashing out to
-                M-Pesa.
+                Every fee applies to the gross project amount. Clients pay a{' '}
+                {formatBpsPercent(BUYER_FEE_BPS)} service fee at checkout; creators pay{' '}
+                {formatBpsPercent(CREATOR_ESCROW_FEE_BPS)} escrow on approval, plus{' '}
+                {formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)} only when cashing out to M-Pesa.
               </p>
             </div>
 
@@ -205,9 +218,12 @@ export function LandingPage() {
                   <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Keep RUSD</span>
                 </div>
-                <p className="font-mono-tabular text-2xl font-bold text-[#111111]">$727.50</p>
+                <p className="font-mono-tabular text-2xl font-bold text-[#111111]">
+                  {formatUsdFromCents(exampleFees.creatorNetAfterEscrowCents)}
+                </p>
                 <p className="text-[13px] text-[#535353] leading-snug">
-                  7.5% all-in · 4.5% client + 3.0% escrow
+                  {keepRusdAllInPercent} all-in · {formatBpsPercent(BUYER_FEE_BPS)} client +{' '}
+                  {formatBpsPercent(CREATOR_ESCROW_FEE_BPS)} escrow
                 </p>
               </div>
 
@@ -216,9 +232,12 @@ export function LandingPage() {
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>M-Pesa cash-out (mock)</span>
                 </div>
-                <p className="font-mono-tabular text-2xl font-bold text-[#111111]">$712.50</p>
+                <p className="font-mono-tabular text-2xl font-bold text-[#111111]">
+                  {formatUsdFromCents(exampleFees.creatorNetAfterCashoutCents)}
+                </p>
                 <p className="text-[13px] text-[#535353] leading-snug">
-                  9.5% all-in · adds 2.0% cash-out fee
+                  {cashoutAllInPercent} all-in · adds {formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)}{' '}
+                  cash-out fee
                 </p>
               </div>
             </div>
@@ -228,7 +247,7 @@ export function LandingPage() {
                 Open demo deal form
               </Link>
               <Link to="/deals/deal-northstar/cashout" className={buttonClasses('outline', 'md')}>
-                Preview $750 cash-out
+                Preview {formatUsdFromCents(exampleFees.grossUsdCents)} cash-out
               </Link>
             </div>
           </div>
@@ -245,7 +264,7 @@ export function LandingPage() {
                   </h3>
                 </div>
                 <span className="font-mono-tabular text-xs border border-white/25 text-[#F5F5F5] px-2.5 py-1 rounded-[2px] whitespace-nowrap">
-                  7.5% RUSD · 9.5% M-Pesa
+                  {keepRusdAllInPercent} RUSD · {cashoutAllInPercent} M-Pesa
                 </span>
               </div>
               <div className="p-6">

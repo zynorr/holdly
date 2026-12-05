@@ -77,12 +77,16 @@ Useful methods:
 |---|---|---|
 | `node_info` | none | pubkey, version |
 | `list_channels` | none | channel state, balances, `pending_tlcs[]` |
-| `new_invoice` | `amount`, `currency`, `description`, `payment_hash`, `expiry`, `final_expiry_delta`, `udt_type_script` | Hold invoice if `payment_hash` is set and `payment_preimage` is absent |
+| `new_invoice` | `amount`, `currency`, `description`, `payment_hash`, `hash_algorithm`, `expiry`, `final_expiry_delta`, `udt_type_script` | Hold invoice if `payment_hash` is set and `payment_preimage` is absent |
 | `get_invoice` | `payment_hash` | Returns `status` and the encoded invoice |
 | `send_payment` | `invoice` or `target_pubkey` + `payment_hash` + `amount`, `tlc_expiry_limit` | Hold payment stays `Inflight` until settled/cancelled |
 | `get_payment` | `payment_hash` | `Inflight`, `Success`, `Failed` |
 | `settle_invoice` | `payment_hash`, `payment_preimage` | Requires the preimage |
 | `cancel_invoice` | `payment_hash` | Releases a held TLC |
+
+Fiber's JSON-RPC server expects `params` to be an **array**. No-argument methods must send `params: []`, not `params: {}`. A typed method sends a single-element array: `params: [{ "payment_hash": "0x…" }]`.
+
+`hash_algorithm` selects how `payment_hash` is derived from the preimage: `ckb_hash` (Fiber's default) or `sha256`. Holdly generates `payment_hash = sha256(preimage)`, so every hold invoice must set `"hash_algorithm": "sha256"` (CLI: `--hash-algorithm sha256`). Omitting it makes Fiber expect a `ckb_hash` preimage and settlement fails.
 
 ### Amounts
 
@@ -133,6 +137,8 @@ This is the settlement flow the app is intended to perform. The current UI only 
 
 This is the critical finding: **the invoice's `expiry_time` did not release the paid hold.** At 35 seconds, five seconds after the 30-second invoice expiry, the invoice was still `Received` and the buyer's payment was still `Inflight`. Only `cancel_invoice` released it.
 
+Note: the v0.10.1 RPC reference says only `Open` invoices can be cancelled, but this spike observed `cancel_invoice` succeeding after `Received` and refunding the buyer. The observed behavior is authoritative for this repository; re-test it on Fiber upgrades.
+
 The app must therefore treat `expiry_time` as the **payment window**, not the hold deadline. After `Received`, the app owns the refund deadline.
 
 ### 4.3 Unpaid expiry — `Expired`
@@ -181,9 +187,9 @@ The default hold (~64h) is enough for a 48-hour review window but not for a 5-da
 
 - Generate 32 random bytes as the preimage; `payment_hash = sha256(preimage)`.
 - Encrypt the preimage before publishing the invoice.
-- Create the merchant invoice with `payment_hash` only.
+- Create the merchant invoice with `payment_hash` only and `hash_algorithm: "sha256"`.
 - Set `expiry` = payment window (demo: 5 days, or the deal deadline, whichever is sooner).
-- Set `final_expiry_delta` = **7 days** (`604800000` ms) for the demo.
+- Set `final_expiry_delta` = **7 days** (`604800000` ms) for the demo. Fiber v0.10.1 source validates this between 9,600,000 ms (160 minutes) and 14 days; the CLI help text that says “16 hours” is stale.
 - For RUSD, set the RUSD `udt_type_script` and exact base-unit amount.
 
 ### 5.2 On `Received`
@@ -208,7 +214,7 @@ if tlc_expiry_at < required_hold_at:
 5. Set `hold_deadline_at = min(deal.deadline_at + review_window, tlc_expiry_at - 1 hour)`.
 6. Move the deal to `FUNDS_LOCKED`; store `tlc_expiry_at` and `hold_deadline_at`.
 
-`holdPolicy.ts` implements this formula. The `required_hold_at` guard above is still missing.
+`holdPolicy.ts` implements `requiredHoldAt`/`canAcceptHold`, and `reconcile.ts` enforces the guard: a missing or already-expired TLC produces `ADMIN_ALERT`; a short hold cancels and moves `AWAITING_PAYMENT → REFUNDED`; an expired TLC takes precedence over a refund decision.
 
 ### 5.3 On approval
 
@@ -272,7 +278,7 @@ The node config already whitelists RUSD, and the official Fiber v0.10.1 stableco
 
 The official guide also confirms that Fiber passes UDT amounts through as raw integers and does **not** apply display decimals. `--funding-amount 20` would fund 20 base units, not 20 RUSD.
 
-The repository has not independently read the decimals from an on-chain RUSD cell. The UI currently uses 6 decimals (`src/features/deals/constants.ts`), so the 8-decimal values above must not be treated as production-correct until the two are reconciled.
+The repository has not independently read the decimals from an on-chain RUSD cell. The UI constants use the documented 8 decimals (`RUSD_DECIMALS = 8`, so 1 USD cent = 1,000,000 base units under the 1 RUSD = 1 USD demo conversion). Keep RUSD settlement marked pending until the UDT lifecycle passes.
 
 ### Current status
 
@@ -338,7 +344,7 @@ Create a 1 RUSD hold invoice (merchant RPC):
 fnn-cli --url http://127.0.0.1:8237 invoice new_invoice `
   --amount 100000000 --currency Fibt `
   --description "Holdly RUSD spike" `
-  --payment-hash 0x<sha256> --expiry 600 --final-expiry-delta 604800000 `
+  --payment-hash 0x<sha256> --hash-algorithm sha256 --expiry 600 --final-expiry-delta 604800000 `
   --udt-type-script '{"code_hash":"0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a","hash_type":"type","args":"0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b"}'
 ```
 
@@ -371,7 +377,7 @@ The spike used direct JSON-RPC and `fnn-cli`. Key commands:
 fnn-cli --url http://127.0.0.1:8237 invoice new_invoice `
   --amount 100000000 --currency Fibt `
   --description "Holdly spike hold invoice" `
-  --payment-hash 0x<sha256> --expiry 600
+  --payment-hash 0x<sha256> --hash-algorithm sha256 --expiry 600
 
 # Pay it (buyer)
 fnn-cli --url http://127.0.0.1:8227 payment send_payment `
@@ -390,7 +396,7 @@ fnn-cli --url http://127.0.0.1:8237 invoice settle_invoice `
 fnn-cli --url http://127.0.0.1:8237 invoice cancel_invoice --payment-hash 0x<hash>
 ```
 
-For a 7-day hold, add `--final-expiry-delta 604800000` to `new_invoice` and use `--tlc-expiry-limit 691200000` on `send_payment`. Then read the actual TLC expiry from `list_channels`.
+For a 7-day hold, add `--final-expiry-delta 604800000` to `new_invoice` and use `--tlc-expiry-limit 691200000` on `send_payment`. Fiber v0.10.1 accepts final deltas from 9,600,000 ms (160 minutes) through 14 days. Then read the actual TLC expiry from `list_channels`.
 
 ---
 

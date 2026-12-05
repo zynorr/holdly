@@ -2,7 +2,16 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react';
 import { ArrowUpRight, CheckCircle2, Lock, PackageCheck, ShieldCheck } from 'lucide-react';
-import { calculateDealFees } from '../../features/deals/money';
+import {
+  BUYER_FEE_BPS,
+  CREATOR_CASHOUT_FEE_BPS,
+  CREATOR_ESCROW_FEE_BPS,
+} from '../../features/deals/constants';
+import {
+  calculateDealFees,
+  formatBpsPercent,
+  formatUsdFromCents,
+} from '../../features/deals/money';
 import { cn } from '../../lib/utils';
 import { Money } from './Money';
 import { StateBadge } from './StateBadge';
@@ -10,6 +19,11 @@ import { StateBadge } from './StateBadge';
 export function EscrowReceiptSlip() {
   const [payoutMode, setPayoutMode] = useState<'rusd' | 'mpesa'>('mpesa');
   const fees = calculateDealFees(75_000);
+  const grossAmount = formatUsdFromCents(fees.grossUsdCents);
+  const buyerFeeAmount = formatUsdFromCents(fees.buyerFeeCents);
+  const clientTotal = formatUsdFromCents(fees.buyerTotalDueCents);
+  const keepRusdAmount = formatUsdFromCents(fees.creatorNetAfterEscrowCents);
+  const cashoutAmount = formatUsdFromCents(fees.creatorNetAfterCashoutCents);
   const prefersReducedMotion = useReducedMotion();
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -110,9 +124,11 @@ export function EscrowReceiptSlip() {
               <div className="flex-1 flex items-baseline justify-between gap-2">
                 <div>
                   <p className="font-medium text-[#111111]">Client checkout (demo)</p>
-                  <p className="text-xs text-[#535353]">$750.00 principal + $33.75 client fee (4.5%)</p>
+                  <p className="text-xs text-[#535353]">
+                    {grossAmount} principal + {buyerFeeAmount} client fee ({formatBpsPercent(BUYER_FEE_BPS)})
+                  </p>
                 </div>
-                <span className="font-mono-tabular text-xs font-semibold text-[#6D28D9]">$783.75</span>
+                <span className="font-mono-tabular text-xs font-semibold text-[#6D28D9]">{clientTotal}</span>
               </div>
             </li>
             <li className="flex items-start gap-3">
@@ -136,12 +152,12 @@ export function EscrowReceiptSlip() {
                   <p className="font-medium text-[#111111]">Release on approval (demo)</p>
                   <p className="text-xs text-[#535353]">
                     {payoutMode === 'rusd'
-                      ? 'After 3.0% escrow fee (−$22.50)'
-                      : 'After 3.0% escrow & 2.0% M-Pesa (−$37.50)'}
+                      ? `After ${formatBpsPercent(CREATOR_ESCROW_FEE_BPS)} escrow fee (−${formatUsdFromCents(fees.creatorEscrowFeeCents)})`
+                      : `After ${formatBpsPercent(CREATOR_ESCROW_FEE_BPS)} escrow & ${formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)} M-Pesa (−${formatUsdFromCents(fees.creatorEscrowFeeCents + fees.creatorCashoutFeeCents)})`}
                   </p>
                 </div>
                 <span className="font-mono-tabular text-sm font-bold text-[#059669]">
-                  {payoutMode === 'rusd' ? '$727.50' : '$712.50'}
+                  {payoutMode === 'rusd' ? keepRusdAmount : cashoutAmount}
                 </span>
               </div>
             </li>
@@ -169,7 +185,7 @@ export function EscrowReceiptSlip() {
                       : 'text-[#535353] hover:text-[#111111]',
                   )}
                 >
-                  Keep RUSD ($727.50)
+                  Keep RUSD ({keepRusdAmount})
                 </button>
                 <button
                   type="button"
@@ -182,7 +198,7 @@ export function EscrowReceiptSlip() {
                       : 'text-[#535353] hover:text-[#111111]',
                   )}
                 >
-                  Mock M-Pesa ($712.50)
+                  Mock M-Pesa ({cashoutAmount})
                 </button>
               </div>
             </div>

@@ -117,8 +117,8 @@ The fixtures are not persisted. Refreshing the browser resets any local state.
 `src/features/deals/money.ts` is the only shared financial logic used by both the UI and the server:
 
 - All amounts are integer USD cents; no floating-point arithmetic.
-- `calculateDealFees(grossCents)` applies basis points to the gross amount.
-- `usdCentsToRusdBaseUnits` / `rusdBaseUnitsToUsdCents` convert using `RUSD_BASE_UNITS_PER_CENT`.
+- `calculateDealFees(grossCents)` applies basis points to the gross amount and derives the displayed all-in percentages.
+- `usdCentsToRusdBaseUnits` / `rusdBaseUnitsToUsdCents` convert using `RUSD_BASE_UNITS_PER_CENT`, derived from 8-decimal RUSD. Under the demo `1 RUSD = 1 USD` conversion, 1 USD cent = 1,000,000 base units.
 - `parseUsdInputToCents` parses decimal strings without float drift.
 - `validateNewDealInput` enforces title, description, client, email, positive amount, and 1–60 delivery days.
 
@@ -151,24 +151,25 @@ The fixtures are not persisted. Refreshing the browser resets any local state.
 |---|---|
 | `NODE_ENV` | Defaults to `development`. |
 | `PORT` | Defaults to `3002`. |
-| `APP_URL` | Required; currently not read elsewhere. |
-| `VITE_APP_URL` | Required; used by the shared constants for demo links. |
 | `DATABASE_URL` | Optional; passed to `PrismaClient` when present. |
 | `FIBER_RPC_URL` | Defaults to `http://127.0.0.1:8237` (merchant node). |
 | `FIBER_BUYER_RUSD_ADDRESS` | Optional; reserved, not read by the current app. |
 | `FIBER_MERCHANT_RUSD_ADDRESS` | Optional; reserved, not read by the current app. |
 | `LOG_LEVEL` | Defaults to `info`. |
 
+`VITE_APP_URL` is a frontend build-time variable only; the API does not require it, and there is no `APP_URL` server variable.
+
 ### Fiber RPC client
 
 `src/server/fiber/client.ts`:
 
-- Sends JSON-RPC 2.0 POST requests to `FIBER_RPC_URL`.
+- Sends JSON-RPC 2.0 POST requests to `FIBER_RPC_URL` with `params` as an array (`[]` for no-argument methods).
 - Uses a 10-second `AbortController` timeout.
 - Maps non-2xx responses and JSON-RPC errors to `AppError('FIBER_UNAVAILABLE', ..., 503)`.
-- Exposes `checkFiberHealth()` via `node_info`.
+- Validates responses with Zod and maps Fiber wire statuses (`Open`, `Received`, `Paid`, `Cancelled`, `Expired`) to the app enum.
+- Exposes `getNodeInfo`, `getInvoice`, `listChannels`, `findPendingTlcExpiryAt`, `settleInvoice`, and `cancelInvoice`.
 
-Only the health check is called. No invoice creation, payment, settle, or cancel call is wired.
+Only `checkFiberHealth()` is wired into a route. No invoice creation, payment, or worker call is wired into the app.
 
 ### Error model
 
@@ -206,7 +207,7 @@ The diagram shows the core deal relationships. `AuditEvent`, `Job`, and `Idempot
 | `User` | Creator/admin identity | `email` is `citext`; `passwordHash` exists but auth is not implemented. |
 | `CreatorProfile` | Creator country, bio, payout method | Defaults to `KE` and `M_PESA_MOCK`. |
 | `Deal` | Project scope, amount, deadline, status | `amountMinor` is `BigInt`; status defaults to `DRAFT`. |
-| `FiberInvoice` | Hold invoice state | `paymentHash` unique; `finalExpiryDeltaMs` defaults to 7 days; stores `tlcExpiryAt` and `holdDeadlineAt`. |
+| `FiberInvoice` | Hold invoice state | `paymentHash` unique; `amountRusdBaseUnits` is a `BigInt` in 8-decimal base units; `finalExpiryDeltaMs` defaults to 7 days; stores `tlcExpiryAt` and `holdDeadlineAt`. |
 | `Preimage` | Encrypted settlement secret | Ciphertext and key version; encryption code is not implemented. |
 | `Delivery` | Delivery note/file metadata | File storage is not implemented. |
 | `Dispute` | Buyer dispute and resolution | Status enum; admin resolution is not implemented. |
@@ -242,7 +243,7 @@ sequenceDiagram
   participant N as CKB testnet
 
   C->>A: Create deal
-  A->>M: new_invoice(payment_hash, amount, final_expiry_delta=7d)
+  A->>M: new_invoice(payment_hash, hash_algorithm=sha256, amount, final_expiry_delta=7d)
   M-->>A: Encoded hold invoice
   A-->>B: Checkout link
   B->>M: send_payment(invoice)
@@ -289,7 +290,7 @@ A paid hold does **not** auto-expire at the invoice’s `expiry_time`. A 30-seco
 
 ### What is not implemented
 
-- No `new_invoice`, `send_payment`, `get_invoice`, `settle_invoice`, or `cancel_invoice` call exists in the app.
+- No route or worker calls `new_invoice`, `send_payment`, `settle_invoice`, or `cancel_invoice`; `src/server/fiber/client.ts` exposes typed helpers but is only used for `checkFiberHealth()`.
 - No preimage generation, encryption, storage, or retrieval exists in the app.
 - No worker polls invoices or enforces the hold deadline.
 - No RUSD UDT invoice has been created.
@@ -304,8 +305,9 @@ A paid hold does **not** auto-expire at the invoice’s `expiry_time`. A 30-seco
 | From | To | Actor | Guard |
 |---|---|---|---|
 | `DRAFT` | `AWAITING_PAYMENT` | `CREATOR` | Required fields valid, amount positive |
-| `AWAITING_PAYMENT` | `FUNDS_LOCKED` | `SYSTEM` | Invoice `Received` |
+| `AWAITING_PAYMENT` | `FUNDS_LOCKED` | `SYSTEM` | Invoice `Received` and observed TLC covers the required hold |
 | `AWAITING_PAYMENT` | `EXPIRED` | `SYSTEM` | Invoice `Expired` |
+| `AWAITING_PAYMENT` | `REFUNDED` | `SYSTEM` | Observed hold is too short; cancel immediately |
 | `FUNDS_LOCKED` | `DELIVERED` | `CREATOR` | Delivery exists before deadline |
 | `FUNDS_LOCKED` | `REFUNDED` | `CREATOR` | Cancellation allowed, invoice not settled |
 | `DELIVERED` | `RELEASED` | `BUYER` | Buyer approved, invoice `Received` |
@@ -325,14 +327,17 @@ Terminal states: `RELEASED`, `REFUNDED`, `EXPIRED`. `resolveTransition` returns 
 | Deal state | Invoice state | Condition | Action |
 |---|---|---|---|
 | Any terminal | Any | — | `NOOP` |
-| `AWAITING_PAYMENT` | `RECEIVED` | — | `FUNDS_LOCKED` |
+| `AWAITING_PAYMENT` | `RECEIVED` | TLC expiry missing or required hold unknown | `ADMIN_ALERT` |
+| `AWAITING_PAYMENT` | `RECEIVED` | TLC already expired | `ADMIN_ALERT` |
+| `AWAITING_PAYMENT` | `RECEIVED` | TLC expiry < required hold | `REFUNDED` (`hold_too_short`) |
+| `AWAITING_PAYMENT` | `RECEIVED` | TLC covers required hold | `FUNDS_LOCKED` |
 | `AWAITING_PAYMENT` | `EXPIRED` | — | `EXPIRED` |
 | `AWAITING_PAYMENT` | `OPEN` | Past invoice expiry | `EXPIRED` |
-| `FUNDS_LOCKED` / `DELIVERED` | `RECEIVED` | Hold deadline reached | `REFUNDED` |
 | `FUNDS_LOCKED` / `DELIVERED` | `RECEIVED` | TLC expired first | `ADMIN_ALERT` |
+| `FUNDS_LOCKED` / `DELIVERED` | `RECEIVED` | Hold deadline reached, TLC still live | `REFUNDED` |
 | `DELIVERED` | `PAID` | — | `RELEASED` |
 | `FUNDS_LOCKED` / `DELIVERED` | `CANCELLED` | — | `REFUNDED` |
-| `DISPUTED` | `RECEIVED` | — | `NOOP` (admin path) |
+| `DISPUTED` | `RECEIVED` / `CANCELLED` | — | `NOOP` (admin path) |
 
 The module is pure decision logic. It does not call Fiber or write to the database.
 
@@ -343,33 +348,30 @@ The module is pure decision logic. It does not call Fiber or write to the databa
 `src/server/deals/holdPolicy.ts` computes:
 
 ```text
-reviewWindowEndsAt = deliverableDeadlineAt + reviewWindowHours
+reviewWindowEndsAt   = deliverableDeadlineAt + reviewWindowHours
+requiredHoldAt       = max(now + buffer, reviewWindowEndsAt + buffer)
 tlcExpiryMinusBuffer = tlcExpiryAt - bufferHours
-holdDeadlineAt = min(reviewWindowEndsAt, tlcExpiryMinusBuffer)
+holdDeadlineAt       = min(reviewWindowEndsAt, tlcExpiryMinusBuffer)
 ```
 
-If no TLC expiry is known, `holdDeadlineAt` is `reviewWindowEndsAt`. The demo factory uses 48 review hours, a 1-hour buffer, and a 7-day final expiry delta.
+If no TLC expiry is known, `holdDeadlineAt` is `reviewWindowEndsAt`, but `canAcceptHold` returns false. The demo factory uses 48 review hours, a 1-hour buffer, and a 7-day final expiry delta.
 
 ### Implementation
 
 `docs/fiber.md` §5.2 specifies:
 
 ```text
-hold_deadline_at = min(deal.deadline_at + review_window, tlc_expiry_at - 1 hour)
-```
-
-`holdPolicy.ts` implements this formula. The unit tests cover the review window, the TLC-expiry cap, and the no-TLC case.
-
-### Missing hold check
-
-`docs/fiber.md` §5.2 also requires:
-
-```text
 required_hold_at = max(now + 1 hour, deadline + review_window + 1 hour)
 if tlc_expiry_at < required_hold_at: cancel_invoice immediately
 ```
 
-This check is not implemented in `holdPolicy.ts` or `reconcile.ts`.
+`holdPolicy.ts` implements `requiredHoldAt` and `canAcceptHold`. `reconcile.ts` enforces the result:
+
+- missing or already-expired TLC → `ADMIN_ALERT`;
+- TLC earlier than `requiredHoldAt` → `AWAITING_PAYMENT → REFUNDED` (`hold_too_short`);
+- expired TLC takes precedence over a refund decision.
+
+Unit tests cover the review window, the TLC-expiry cap, the boundary condition, the missing-TLC case, and the short-hold refund path.
 
 ---
 
@@ -433,7 +435,7 @@ There is no contract layer to audit. The escrow primitive is a Fiber hold invoic
 
 - **Node.js 22.12+** — required by Vitest 5; Node 24 is tested.
 - **Prisma 6.19.3** — pinned intentionally. `npm audit` reports 4 high-severity advisories in Prisma 6 dev tooling; the suggested fix is a Prisma 7 major upgrade.
-- **RUSD decimals** — `docs/fiber.md` lists 8 from the pinned testnet configuration and official guide; the UI uses 6. The on-chain value has not been independently checked in this repository; verify it before changing the UI constants. See `docs/fiber.md` §6 and `src/features/deals/constants.ts`.
+- **RUSD decimals** — testnet RUSD is treated as 8 decimals (`RUSD_DECIMALS = 8`), from the pinned testnet configuration and official Fiber guide. The repository has not independently read the decimals from an on-chain RUSD cell, and the RUSD settlement leg remains unproven. See `docs/fiber.md` §6 and `src/features/deals/constants.ts`.
 - **No migrations** — `prisma db push` is the quickest demo path; production needs an initial migration.
 - **No production server build** — the API runs TypeScript through `tsx`. Add a build step or process manager for deployment.
 - **No CORS** — the UI and API are separate origins locally, but the UI does not call the API. Add CORS or a same-origin proxy when wiring them.
@@ -445,8 +447,8 @@ There is no contract layer to audit. The escrow primitive is a Fiber hold invoic
 1. UI → API integration is absent.
 2. API → Fiber integration is absent.
 3. RUSD channel and UDT invoice lifecycle are unproven.
-4. The “TLC too short, cancel immediately” guard is missing.
-5. RUSD decimals conflict (6 vs 8); verify on-chain before changing the UI constants.
+4. Hold-policy and reconcile decisions exist, but no worker polls invoices or enforces the deadline.
+5. RUSD decimals use the documented 8-decimal value; no independent on-chain read has been performed.
 6. No auth, sessions, email, file storage, card, KYC, M-Pesa, or dispute implementation.
 7. No migrations, seed, or ledger-writing code.
 8. No public deployment, demo video, CI/CD, or E2E suite.

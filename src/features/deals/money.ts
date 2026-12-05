@@ -4,6 +4,8 @@ import {
   CREATOR_ESCROW_FEE_BPS,
   RUSD_BASE_UNITS_PER_CENT,
   RUSD_DECIMALS,
+  TOTAL_CASHOUT_BPS,
+  TOTAL_KEEP_RUSD_BPS,
 } from './constants';
 import type { FeeBreakdownValues } from './types';
 
@@ -48,9 +50,26 @@ export function formatRusdFromBaseUnits(baseUnits: string): string {
   }
   const value = BigInt(trimmed);
   const scale = 10n ** BigInt(RUSD_DECIMALS);
+  const hundredthsScale = 10n ** BigInt(RUSD_DECIMALS - 2);
   const whole = value / scale;
-  const fracTwoDecimals = (value % scale) / 10_000n;
+  const fracTwoDecimals = (value % scale) / hundredthsScale;
   return `${whole.toLocaleString('en-US')}.${String(fracTwoDecimals).padStart(2, '0')} RUSD`;
+}
+
+/**
+ * Formats basis points without floating-point arithmetic.
+ * 450 → "4.5%", 300 → "3.0%", 750 → "7.5%", 950 → "9.5%".
+ */
+export function formatBpsPercent(bps: number): string {
+  if (!Number.isFinite(bps) || !Number.isInteger(bps)) {
+    throw new RangeError(`Expected integer basis points, got ${String(bps)}`);
+  }
+  const sign = bps < 0 ? '-' : '';
+  const absolute = Math.abs(bps);
+  const whole = Math.floor(absolute / 100);
+  const remainder = absolute % 100;
+  const fraction = String(remainder).padStart(2, '0').replace(/0$/, '');
+  return `${sign}${whole}.${fraction}%`;
 }
 
 export function calculateDealFees(grossUsdCents: number): FeeBreakdownValues {
@@ -77,8 +96,8 @@ export function calculateDealFees(grossUsdCents: number): FeeBreakdownValues {
     creatorNetAfterCashoutCents,
     totalFeesKeepRusdCents,
     totalFeesWithCashoutCents,
-    keepRusdAllInPercent: '7.5%',
-    cashoutAllInPercent: '9.5%',
+    keepRusdAllInPercent: formatBpsPercent(TOTAL_KEEP_RUSD_BPS),
+    cashoutAllInPercent: formatBpsPercent(TOTAL_CASHOUT_BPS),
   };
 }
 

@@ -18,9 +18,49 @@ describe('Holdly deal state machine', () => {
     expect(outcome).toEqual({ allowed: true, transition: 'FUNDS_LOCKED' });
   });
 
+  it('rejects AWAITING_PAYMENT → FUNDS_LOCKED when the held TLC is already expired', () => {
+    const outcome = resolveTransition('AWAITING_PAYMENT', 'FUNDS_LOCKED', {
+      actor: 'SYSTEM',
+      invoiceState: 'RECEIVED',
+      tlcExpired: true,
+    });
+    expect(outcome.allowed).toBe(false);
+  });
+
   it('allows AWAITING_PAYMENT → EXPIRED when the invoice expired', () => {
     const outcome = resolveTransition('AWAITING_PAYMENT', 'EXPIRED', { actor: 'SYSTEM', invoiceState: 'EXPIRED' });
     expect(outcome).toEqual({ allowed: true, transition: 'EXPIRED' });
+  });
+
+  it('allows AWAITING_PAYMENT → REFUNDED when the observed hold is too short', () => {
+    const outcome = resolveTransition('AWAITING_PAYMENT', 'REFUNDED', {
+      actor: 'SYSTEM',
+      holdTooShort: true,
+    });
+    expect(outcome).toEqual({ allowed: true, transition: 'REFUNDED' });
+  });
+
+  it('rejects AWAITING_PAYMENT → REFUNDED without evidence that the hold is too short', () => {
+    const outcome = resolveTransition('AWAITING_PAYMENT', 'REFUNDED', { actor: 'SYSTEM' });
+    expect(outcome.allowed).toBe(false);
+  });
+
+  it('allows FUNDS_LOCKED → REFUNDED when the TLC expired even if the hold deadline has not', () => {
+    const outcome = resolveTransition('FUNDS_LOCKED', 'REFUNDED', {
+      actor: 'SYSTEM',
+      holdDeadlineReached: false,
+      tlcExpired: true,
+    });
+    expect(outcome).toEqual({ allowed: true, transition: 'REFUNDED' });
+  });
+
+  it('rejects FUNDS_LOCKED → REFUNDED when neither the hold deadline nor the TLC expiry has passed', () => {
+    const outcome = resolveTransition('FUNDS_LOCKED', 'REFUNDED', {
+      actor: 'SYSTEM',
+      holdDeadlineReached: false,
+      tlcExpired: false,
+    });
+    expect(outcome.allowed).toBe(false);
   });
 
   it('allows DELIVERED → RELEASED for the buyer when approved and invoice is Received', () => {

@@ -109,7 +109,8 @@ model FiberInvoice {
   deal                Deal               @relation(fields: [dealId], references: [id], onDelete: Restrict)
   paymentHash         String              @map("payment_hash") @unique
   invoiceString       String?
-  amountRusd          Decimal
+  /// Testnet RUSD base units: 8 decimals, so 1 RUSD = 100,000,000.
+  amountRusdBaseUnits BigInt              @map("amount_rusd_base_units")
   state               FiberInvoiceStatus @default(OPEN)
   expiresAt           DateTime?          @map("expires_at") @db.Timestamptz
   finalExpiryDeltaMs BigInt             @map("final_expiry_delta_ms") @default(604800000)

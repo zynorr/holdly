@@ -6,9 +6,13 @@ import { Money } from '../components/holdly/Money';
 import { buttonClasses } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
-import { DEMO_CONVERSION_LABEL } from '../features/deals/constants';
+import {
+  CREATOR_CASHOUT_FEE_BPS,
+  CREATOR_ESCROW_FEE_BPS,
+  DEMO_CONVERSION_LABEL,
+} from '../features/deals/constants';
 import { getDealById, MOCK_DEALS } from '../features/deals/mock-data';
-import { calculateDealFees } from '../features/deals/money';
+import { calculateDealFees, formatBpsPercent, formatUsdFromCents } from '../features/deals/money';
 
 export function CashoutPage() {
   const { id } = useParams();
@@ -29,6 +33,7 @@ export function CashoutPage() {
   }
 
   const fees = calculateDealFees(deal.amountUsdCents);
+  const exampleFees = calculateDealFees(75_000);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -54,7 +59,9 @@ export function CashoutPage() {
         </Link>
         {deal.amountUsdCents !== 75_000 ? (
           <Link to="/deals/deal-northstar/cashout" className="text-xs font-mono-tabular font-medium text-[#6D28D9] hover:underline">
-            View $750.00 example ($727.50 → $712.50)
+            View {formatUsdFromCents(exampleFees.grossUsdCents)} example (
+            {formatUsdFromCents(exampleFees.creatorNetAfterEscrowCents)} →{' '}
+            {formatUsdFromCents(exampleFees.creatorNetAfterCashoutCents)})
           </Link>
         ) : null}
       </div>
@@ -80,7 +87,7 @@ export function CashoutPage() {
         </CardHeader>
         <CardContent className="pt-6 space-y-3.5 text-sm">
           <div className="flex items-baseline justify-between">
-            <span className="text-[#535353]">Creator net after 3.0% escrow fee</span>
+            <span className="text-[#535353]">Creator net after {formatBpsPercent(CREATOR_ESCROW_FEE_BPS)} escrow fee</span>
             <span className="ledger-leader" aria-hidden="true" />
             <Money
               amountUsdCents={fees.creatorNetAfterEscrowCents}
@@ -90,7 +97,7 @@ export function CashoutPage() {
             />
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-[#535353]">M-Pesa cash-out fee (2.0% of gross)</span>
+            <span className="text-[#535353]">M-Pesa cash-out fee ({formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)} of gross)</span>
             <span className="ledger-leader" aria-hidden="true" />
             <span className="font-mono-tabular text-[#535353]">
               −<Money amountUsdCents={fees.creatorCashoutFeeCents} className="inline" />

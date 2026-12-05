@@ -33,9 +33,22 @@ describe('fee engine', () => {
 
   it('RUSD base unit conversions preserve exact 1 RUSD = 1 USD demo conversion without floats', () => {
     const baseUnits = usdCentsToRusdBaseUnits(72_750);
-    expect(baseUnits).toBe('727500000');
+    expect(baseUnits).toBe('72750000000');
     expect(rusdBaseUnitsToUsdCents(baseUnits)).toBe(72_750);
     expect(formatRusdFromBaseUnits(baseUnits)).toBe('727.50 RUSD');
+  });
+
+  it('uses 8 RUSD decimals (20 RUSD = 2,000,000,000 base units)', () => {
+    expect(usdCentsToRusdBaseUnits(1)).toBe('1000000');
+    expect(usdCentsToRusdBaseUnits(2_000)).toBe('2000000000');
+    expect(rusdBaseUnitsToUsdCents('2000000000')).toBe(2_000);
+    expect(formatRusdFromBaseUnits('2000000000')).toBe('20.00 RUSD');
+  });
+
+  it('derives the all-in fee labels from basis points', () => {
+    const fees = calculateDealFees(75_000);
+    expect(fees.keepRusdAllInPercent).toBe('7.5%');
+    expect(fees.cashoutAllInPercent).toBe('9.5%');
   });
 
   it('parseUsdInputToCents handles integers and decimals without float drift', () => {

@@ -277,8 +277,8 @@ The fee model is implemented in the UI and unit tests. No real payment is proces
 | Backend | Node.js, Express 4, Zod 4, Pino 10 | API scaffold, validation, structured logs |
 | Database | PostgreSQL + Prisma 6 | Schema and deal lookup; no migrations committed |
 | Blockchain | CKB testnet (`Fibt`), Fiber `v0.10.1` | Hold invoices and TLC lifecycle in the manual spike |
-| Asset | RUSD testnet UDT | Intended settlement asset; decimals unresolved, **leg not proven** |
-| Testing | Vitest 5, `tsc --noEmit` | 30 unit tests and type checking |
+| Asset | RUSD testnet UDT | Intended settlement asset; 8 decimals, **leg not proven** |
+| Testing | Vitest 5, `tsc --noEmit` | 58 unit tests and type checking |
 | Browser checks | Headless Chrome/Edge via CDP | 39 responsiveness checks at 375/768/1440 |
 | Tooling | `tsx`, npm | API execution and dependency management |
 
@@ -428,8 +428,7 @@ The sweep requires a running UI and Chrome/Edge. It writes screenshots to the OS
 |---|---|---|---|
 | `NODE_ENV` | No | `development` | `development`, `test`, or `production`. |
 | `PORT` | No | `3002` | Express API port. |
-| `APP_URL` | Yes | — | Public app origin. Required by the server env schema; currently not read by the API. |
-| `VITE_APP_URL` | Yes | — | Base URL used by the frontend when generating placeholder deal links. |
+| `VITE_APP_URL` | Build-time | `https://demo.holdly.test` | Frontend-only base URL for placeholder deal links. Vite inlines it when building; the API does not read it. |
 | `DATABASE_URL` | No | — | PostgreSQL connection string. Required for Prisma-backed routes. |
 | `FIBER_RPC_URL` | No | `http://127.0.0.1:8237` | Merchant/escrow Fiber JSON-RPC endpoint used by the health check. |
 | `FIBER_BUYER_RUSD_ADDRESS` | No | — | Reserved for the Fiber integration; not read by the current UI. |
@@ -438,7 +437,7 @@ The sweep requires a running UI and Chrome/Edge. It writes screenshots to the OS
 
 Notes:
 
-- `APP_URL` and `VITE_APP_URL` are both required by `src/server/env.ts`; set them to `http://localhost:3003` locally.
+- `VITE_APP_URL` is read only by the Vite frontend at build time. The API server does not require it.
 - The API health check reports `fiber: "down"` when no node is listening at `FIBER_RPC_URL`.
 - `DATABASE_URL` is optional for the mock UI but required for `GET /api/public/deals/:publicId` to succeed.
 - The Fiber spike uses its own local `.env.local` under `scripts/fiber-spike/`; it is not the app's `.env`.
@@ -490,7 +489,7 @@ The buyer and merchant testnet addresses, Fiber pubkeys, channel outpoint, payme
 
 ### RUSD decimals
 
-`docs/fiber.md` lists **8 decimals** for RUSD, based on the pinned testnet configuration and Fiber's stablecoin guide. The UI constants use **6 decimals** (`RUSD_DECIMALS = 6`). The repository does not include an independent on-chain decimals check. This must be resolved before the RUSD leg is integrated; do not treat the current RUSD base-unit values as production-correct.
+Testnet RUSD is an 8-decimal UDT: `1 RUSD = 100,000,000` base units (`RUSD_DECIMALS = 8`), and the `1 RUSD = 1 USD` demo conversion gives `1 USD cent = 1,000,000` base units. The repository does not include an independent on-chain decimals read; the value comes from Fiber's stablecoin documentation and the pinned testnet configuration. Keep the RUSD settlement leg marked **pending** until the UDT invoice lifecycle passes.
 
 ---
 
@@ -539,13 +538,14 @@ node scripts/ui-sweep.mjs http://localhost:3003
 
 | File | Tests | Covers |
 |---|---:|---|
-| `src/features/deals/money.test.ts` | 5 | $750 fee math, RUSD base-unit conversion, USD parsing, validation, 8-state fixture coverage, dashboard totals |
-| `src/server/deals/stateMachine.test.ts` | 12 | Allowed/blocked transitions, actor guards, terminal states, invalid transitions |
-| `src/server/deals/holdPolicy.test.ts` | 4 | Deadline vs TLC expiry, buffer, review window, 7-day delta |
-| `src/server/deals/reconcile.test.ts` | 9 | Lock, expire, release, refund, admin alert, terminal-state safety |
-| **Total** | **30** | |
+| `src/features/deals/money.test.ts` | 7 | $750 fee math, 8-decimal RUSD base-unit conversion, derived bps labels, USD parsing, validation, 8-state fixture coverage, dashboard totals |
+| `src/server/deals/stateMachine.test.ts` | 17 | Allowed/blocked transitions, actor guards, TLC-expiry guards, refund-on-short-hold, terminal states, invalid transitions |
+| `src/server/deals/holdPolicy.test.ts` | 7 | Required hold, deadline vs TLC expiry, buffer, review window, 7-day delta, missing TLC |
+| `src/server/deals/reconcile.test.ts` | 18 | Lock, expire, release, refund, short-hold refund, expired-TLC precedence, admin alert, terminal-state safety |
+| `src/server/fiber/client.test.ts` | 9 | Array RPC params, wire status mapping, TLC-expiry parsing, typed settle/cancel |
+| **Total** | **58** | |
 
-With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 30 passing tests.
+With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 58 passing tests.
 
 ### UI sweep
 
@@ -571,12 +571,10 @@ It also writes full-page screenshots to the OS temp folder. The sweep reports 39
 
 | Gap | Detail | Status |
 |---|---|---|
-| Hold sufficiency guard | `docs/fiber.md` §5.2 requires a `required_hold_at` check at invoice creation: if the TLC expiry is shorter than `deadline + review window + buffer`, cancel immediately. This guard is not implemented in `holdPolicy.ts` or `reconcile.ts`. | **Open.** |
-| RUSD decimals | `docs/fiber.md` lists 8 decimals; `src/features/deals/constants.ts` uses 6. The on-chain value has not been independently checked in this repository. | **Verify on-chain first; keep the 6-decimal UI constants flagged until then.** |
-| `APP_URL` | Required by the server env schema but not read by the API. `VITE_APP_URL` is the value used for demo links. | Harmless, but should be cleaned up. |
 | No migrations | `prisma/schema.prisma` exists, but there is no `prisma/migrations` directory. | Use `prisma db push` for a demo, or create the initial migration. |
 | Unused service helpers | `createDealDraft` and `computeDealDeadline` exist in `dealsService.ts`, but no route calls them. | Document as scaffold or remove in a code change. |
 | Prisma advisories | `npm audit` reports 4 high-severity issues in Prisma 6 dev tooling. The suggested fix is a Prisma 7 major upgrade. | Deferred to avoid breaking the pinned Prisma 6 client. |
+| Unproven RUSD leg | The UI uses 8-decimal RUSD base units, but no RUSD channel or UDT invoice has passed on testnet. | **Open.** Keep the RUSD settlement disclaimer until the lifecycle is repeated with RUSD. |
 
 ---
 
@@ -600,7 +598,7 @@ The API runs TypeScript directly through `tsx`:
 npm run start:server
 ```
 
-There is no separate production server build script. For a real deployment, add a server build step or run `tsx` under a process manager, set `NODE_ENV=production`, and provide `APP_URL`, `VITE_APP_URL`, `DATABASE_URL`, and `FIBER_RPC_URL`.
+There is no separate production server build script. For a real deployment, add a server build step or run `tsx` under a process manager, set `NODE_ENV=production`, and provide `DATABASE_URL` and `FIBER_RPC_URL`. Set `VITE_APP_URL` separately when building the frontend.
 
 ### Database
 

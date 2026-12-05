@@ -1,5 +1,10 @@
-import { DEMO_CONVERSION_LABEL } from '../../features/deals/constants';
-import { calculateDealFees } from '../../features/deals/money';
+import {
+  BUYER_FEE_BPS,
+  CREATOR_CASHOUT_FEE_BPS,
+  CREATOR_ESCROW_FEE_BPS,
+  DEMO_CONVERSION_LABEL,
+} from '../../features/deals/constants';
+import { calculateDealFees, formatBpsPercent } from '../../features/deals/money';
 import { cn } from '../../lib/utils';
 import { Money } from './Money';
 
@@ -44,7 +49,7 @@ export function FeeBreakdown({
         <LedgerLine label="Project escrow amount">
           <Money amountUsdCents={fees.grossUsdCents} className="font-medium text-[#111111]" />
         </LedgerLine>
-        <LedgerLine label="Client service fee (4.5%)">
+        <LedgerLine label={`Client service fee (${formatBpsPercent(BUYER_FEE_BPS)})`}>
           <Money amountUsdCents={fees.buyerFeeCents} className="text-[#111111]" />
         </LedgerLine>
         <div className="border-t border-dashed border-[#C8C8C4] pt-3">
@@ -62,7 +67,7 @@ export function FeeBreakdown({
         <LedgerLine label="Gross project amount">
           <Money amountUsdCents={fees.grossUsdCents} className="font-medium text-[#111111]" />
         </LedgerLine>
-        <LedgerLine label="Creator escrow fee (3.0%)">
+        <LedgerLine label={`Creator escrow fee (${formatBpsPercent(CREATOR_ESCROW_FEE_BPS)})`}>
           <span className="font-mono-tabular text-[#535353]">
             −<Money amountUsdCents={fees.creatorEscrowFeeCents} className="inline" />
           </span>
@@ -78,7 +83,7 @@ export function FeeBreakdown({
           </LedgerLine>
           {includeCashout ? (
             <>
-              <LedgerLine label="Optional M-Pesa cash-out (2.0% of gross)">
+              <LedgerLine label={`Optional M-Pesa cash-out (${formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)} of gross)`}>
                 <span className="font-mono-tabular text-[#535353]">
                   −<Money amountUsdCents={fees.creatorCashoutFeeCents} className="inline" />
                 </span>
@@ -109,7 +114,7 @@ export function FeeBreakdown({
               Creator receives <Money amountUsdCents={fees.creatorNetAfterCashoutCents} className="inline font-semibold text-[#111111]" /> net
             </span>
             <span className="font-mono-tabular">
-              Combined fees <Money amountUsdCents={fees.totalFeesWithCashoutCents} className="inline font-medium text-[#111111]" /> (9.5% of gross)
+              Combined fees <Money amountUsdCents={fees.totalFeesWithCashoutCents} className="inline font-medium text-[#111111]" /> ({fees.cashoutAllInPercent} of gross)
             </span>
           </div>
           <div
@@ -125,7 +130,7 @@ export function FeeBreakdown({
       <LedgerLine label="Project amount (gross)">
         <Money amountUsdCents={fees.grossUsdCents} className="font-medium text-[#111111]" />
       </LedgerLine>
-      <LedgerLine label="Client service fee (4.5%)">
+      <LedgerLine label={`Client service fee (${formatBpsPercent(BUYER_FEE_BPS)})`}>
         <Money amountUsdCents={fees.buyerFeeCents} className="text-[#111111]" />
       </LedgerLine>
       <div className="border-t border-dashed border-[#C8C8C4] pt-3">
@@ -135,24 +140,24 @@ export function FeeBreakdown({
       </div>
 
       <div className="border-t border-dashed border-[#C8C8C4] pt-3 space-y-2.5">
-        <LedgerLine label="Creator escrow fee (3.0%)">
+        <LedgerLine label={`Creator escrow fee (${formatBpsPercent(CREATOR_ESCROW_FEE_BPS)})`}>
           <span className="font-mono-tabular text-[#535353]">
             −<Money amountUsdCents={fees.creatorEscrowFeeCents} className="inline" />
           </span>
         </LedgerLine>
-        <LedgerLine label="Creator receives in RUSD (7.5% all-in)" strong>
+        <LedgerLine label={`Creator receives in RUSD (${fees.keepRusdAllInPercent} all-in)`} strong>
           <Money amountUsdCents={fees.creatorNetAfterEscrowCents} className="font-semibold text-[#059669]" />
         </LedgerLine>
       </div>
 
       {includeCashout ? (
         <div className="border-t border-dashed border-[#C8C8C4] pt-3 space-y-2.5">
-          <LedgerLine label="Optional M-Pesa cash-out (2.0%)">
+          <LedgerLine label={`Optional M-Pesa cash-out (${formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)})`}>
             <span className="font-mono-tabular text-[#535353]">
               −<Money amountUsdCents={fees.creatorCashoutFeeCents} className="inline" />
             </span>
           </LedgerLine>
-          <LedgerLine label="Creator receives after cash-out (9.5% all-in)" strong>
+          <LedgerLine label={`Creator receives after cash-out (${fees.cashoutAllInPercent} all-in)`} strong>
             <Money amountUsdCents={fees.creatorNetAfterCashoutCents} className="font-semibold text-[#111111]" />
           </LedgerLine>
           <div className="pt-1">
