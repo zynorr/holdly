@@ -1,0 +1,49 @@
+{
+  "name": "holdly",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Escrow links for cross-border creative work. Held until delivered.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev:server": "tsx watch src/server/index.ts",
+    "start:server": "tsx src/server/index.ts",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "node -e \"const fs=require('node:fs');for(const p of ['dist','server.js'])fs.rmSync(p,{recursive:true,force:true})\"",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "clsx": "^2.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "pino": "^10.4.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "react-router-dom": "^7.18.7",
+    "tailwind-merge": "^3.7.3",
+    "vite": "^8.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "prisma": "^6.19.3",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

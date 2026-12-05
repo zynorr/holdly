@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build output
+build/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+server.js
+
+# Environment files (never commit real secrets)
+.env*
+!.env.example
+
+# Local editor / OS files
+.DS_Store
+Thumbs.db
+*.log
+
+# AI Studio local artifacts
+.aistudio/
+
+# Fiber spike: generated node data, keys, logs, and downloaded binaries
+scripts/fiber-spike/node-*/
+scripts/fiber-spike/logs/
+scripts/fiber-spike/dist/
+scripts/fiber-spike/.env.local
