@@ -1,0 +1,454 @@
+# Architecture
+
+> **Scope:** this document describes the repository as it exists today, not the intended production system. The UI is a mock-data prototype; the Express API is a scaffold; the Fiber integration is a manual testnet spike. Dashed or “intended” paths are not wired.
+
+---
+
+## 1. System context
+
+Holdly is a testnet escrow-link prototype for small cross-border creative deals. The system has four distinct layers:
+
+1. **React SPA** — the interactive demo. It reads local mock fixtures and never calls the API.
+2. **Express API** — a small server scaffold with a health endpoint and one Prisma-backed public-deal lookup.
+3. **PostgreSQL / Prisma** — the intended persistence layer. Optional locally; no migrations are committed.
+4. **Fiber / CKB testnet** — a separate manual spike that proved the hold-invoice lifecycle. It is not connected to the app.
+
+The separation is deliberate for the demo: the UI can be explored without a database, Fiber node, or wallet.
+
+```mermaid
+flowchart TB
+  subgraph Actors["Actors"]
+    CR["Creator\n(Kenya)"]
+    BU["Buyer\n(international)"]
+    AD["Operator / admin"]
+  end
+
+  subgraph Demo["Current demo"]
+    SPA["React SPA\nVite + TypeScript"]
+    FIX["Mock fixtures\n8 deals, one per state"]
+    SPA --> FIX
+  end
+
+  subgraph Backend["Backend scaffold"]
+    API["Express API"]
+    PRISMA["Prisma Client"]
+    API --> PRISMA
+  end
+
+  subgraph Storage["Storage"]
+    PG[("PostgreSQL\noptional")]
+    PRISMA --> PG
+  end
+
+  subgraph Chain["CKB testnet — manual spike"]
+    MN["Fiber merchant node\nRPC :8237"]
+    BN["Fiber buyer node\nRPC :8227"]
+    CKB["CKB testnet (Fibt)"]
+    MN <-->|"hold invoice / TLC"| BN
+    MN <--> CKB
+    BN <--> CKB
+  end
+
+  CR --> SPA
+  BU --> SPA
+  AD --> SPA
+  SPA -.->|"not wired"| API
+  API -.->|"health only"| MN
+```
+
+**Current reality:** the browser does not call the API. The SPA is a static bundle with client-side routes and local state. The API is exercised only by direct HTTP calls.
+
+---
+
+## 2. Repository map
+
+| Path | Responsibility |
+|---|---|
+| `src/App.tsx` | Router: 12 routes plus a 404. |
+| `src/pages/` | Route-level screens: landing, login, dashboard, create deal, creator detail, receipt, cash-out, public deal, checkout, client status, admin, demo gallery. |
+| `src/components/holdly/` | Deal-specific components: `StateBadge`, `CustodyStepper`, `FeeBreakdown`, `Money`, `DealTimeline`, `EscrowReceiptSlip`, `EscrowFlow3D`, `PreviewStateSwitcher`, `CopyLink`, `DemoActionButton`, `TestnetBanner`. |
+| `src/components/ui/` | Primitive button, card, dialog, and input components. |
+| `src/features/deals/` | Domain types, constants, fee math, validation, mock fixtures, and money tests. |
+| `src/server/` | Express app, env parsing, logger, errors, Prisma client, deal service/router, Fiber RPC client, state machine, hold policy, reconcile logic, and tests. |
+| `prisma/schema.prisma` | PostgreSQL schema; no migrations directory. |
+| `scripts/ui-sweep.mjs` | Headless Chrome/Edge responsiveness and smoke sweep. |
+| `scripts/fiber-spike/` | Manual CKB testnet setup, node scripts, and observed results. Local node data, keys, logs, and binaries are gitignored. |
+| `docs/` | Architecture, getting started, deployment, Fiber evidence, and screenshots. |
+
+---
+
+## 3. Frontend
+
+### Rendering and routing
+
+- Vite builds a single-page React app.
+- `BrowserRouter` provides client-side routes; a static host must rewrite unknown paths to `index.html`.
+- The app has no server-side rendering and no data-fetching layer.
+- `src/main.tsx` mounts `App` into `#root`; `src/index.css` imports Tailwind and defines the editorial design tokens.
+
+### Data
+
+All deal data comes from `src/features/deals/mock-data.ts`:
+
+- 8 fixtures, one per `DealState`.
+- Integer USD cents (`amountUsdCents`) and string RUSD base units (`amountRusdBaseUnits`).
+- Timeline events, audit entries, invoice references, held-TLC expiries, and demo transaction hashes.
+- `getDealById`, `getDealByToken`, `isDealState`, `computeDashboardSummary`, and formatting helpers.
+
+The fixtures are not persisted. Refreshing the browser resets any local state.
+
+### Interactive behavior
+
+| Screen | Interaction | Implementation |
+|---|---|---|
+| Dashboard | Search, filter, empty-state toggle | `useState` + `useMemo` over fixtures |
+| Create deal | Validation, live fee preview, placeholder link | `validateNewDealInput`, `calculateDealFees`, `getDemoAppUrl` |
+| Creator detail | Preview state switcher | `useSearchParams`; no transition is executed |
+| Public deal | Buyer total and fee breakdown | `calculateDealFees` |
+| Checkout | Demo card modal | Local dialog state; no payment call |
+| Client status | Preview all states | `?preview=STATE`; `PreviewStateSwitcher` |
+| Receipt | Print receipt | `window.print()`; mock invoice and tx hash |
+| Cash-out | Mock phone validation and payout reference | Local state; no M-Pesa call |
+| Admin | Select a fixture and view audit log | Local selection; static table |
+| Demo gallery | All 8 states | `MOCK_DEALS`; sets a `noindex` meta tag |
+
+### Fee engine
+
+`src/features/deals/money.ts` is the only shared financial logic used by both the UI and the server:
+
+- All amounts are integer USD cents; no floating-point arithmetic.
+- `calculateDealFees(grossCents)` applies basis points to the gross amount.
+- `usdCentsToRusdBaseUnits` / `rusdBaseUnitsToUsdCents` convert using `RUSD_BASE_UNITS_PER_CENT`.
+- `parseUsdInputToCents` parses decimal strings without float drift.
+- `validateNewDealInput` enforces title, description, client, email, positive amount, and 1–60 delivery days.
+
+### Frontend security boundary
+
+- The browser receives only `VITE_*` variables from Vite.
+- No private keys, preimages, database URLs, or Fiber RPC credentials are exposed.
+- `getDemoAppUrl()` falls back to `https://demo.holdly.test` when `VITE_APP_URL` is unset. This is a placeholder, not a live domain.
+
+---
+
+## 4. Backend
+
+### Express app
+
+`src/server/http.ts` creates the app:
+
+- JSON body limit: 64 KB.
+- Request ID middleware: `X-Request-Id` plus `req.id`.
+- `GET /api/health`: parallel `checkDbConnection()` and `checkFiberHealth()`; returns `ok` only when both are healthy.
+- `GET /api/public/deals/:publicId`: Zod-validated `publicId`, Prisma lookup, 404 when missing.
+- 404 handler and centralized error handler with `{ error: { code, message, requestId } }`.
+- No CORS, auth, rate limiting, or idempotency middleware.
+
+### Environment
+
+`src/server/env.ts` loads `.env` through `dotenv/config` and validates with Zod:
+
+| Variable | Behavior |
+|---|---|
+| `NODE_ENV` | Defaults to `development`. |
+| `PORT` | Defaults to `3002`. |
+| `APP_URL` | Required; currently not read elsewhere. |
+| `VITE_APP_URL` | Required; used by the shared constants for demo links. |
+| `DATABASE_URL` | Optional; passed to `PrismaClient` when present. |
+| `FIBER_RPC_URL` | Defaults to `http://127.0.0.1:8237` (merchant node). |
+| `FIBER_BUYER_RUSD_ADDRESS` | Optional; reserved, not read by the current app. |
+| `FIBER_MERCHANT_RUSD_ADDRESS` | Optional; reserved, not read by the current app. |
+| `LOG_LEVEL` | Defaults to `info`. |
+
+### Fiber RPC client
+
+`src/server/fiber/client.ts`:
+
+- Sends JSON-RPC 2.0 POST requests to `FIBER_RPC_URL`.
+- Uses a 10-second `AbortController` timeout.
+- Maps non-2xx responses and JSON-RPC errors to `AppError('FIBER_UNAVAILABLE', ..., 503)`.
+- Exposes `checkFiberHealth()` via `node_info`.
+
+Only the health check is called. No invoice creation, payment, settle, or cancel call is wired.
+
+### Error model
+
+`src/server/errors.ts` defines `AppError` with codes:
+
+`VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_STATE`, `IDEMPOTENCY_CONFLICT`, `RATE_LIMITED`, `FIBER_UNAVAILABLE`, `INTERNAL`.
+
+The error handler logs 5xx errors as JSON and returns the code, message, and request ID. It does not leak stack traces.
+
+### Logging
+
+`src/server/logger.ts` uses Pino with `service: 'holdly-api'` and `LOG_LEVEL`. The API is started by `src/server/index.ts` via `tsx` (`npm run start:server`) or `tsx watch` (`npm run dev:server`).
+
+---
+
+## 5. Data model
+
+`prisma/schema.prisma` targets PostgreSQL and uses `citext` for case-insensitive emails. There are no migrations committed; `prisma db push` is the quickest local path.
+
+```mermaid
+erDiagram
+  User ||--o| CreatorProfile : has
+  User ||--o{ Deal : creates
+  Deal ||--o| FiberInvoice : has
+  Deal ||--o{ Delivery : has
+  Deal ||--o| Dispute : has
+  Deal ||--o{ LedgerEntry : has
+  Deal ||--o{ DealEvent : has
+```
+
+The diagram shows the core deal relationships. `AuditEvent`, `Job`, and `IdempotencyKey` are standalone models and are not connected to `Deal` in the schema.
+
+| Model | Purpose | Key notes |
+|---|---|---|
+| `User` | Creator/admin identity | `email` is `citext`; `passwordHash` exists but auth is not implemented. |
+| `CreatorProfile` | Creator country, bio, payout method | Defaults to `KE` and `M_PESA_MOCK`. |
+| `Deal` | Project scope, amount, deadline, status | `amountMinor` is `BigInt`; status defaults to `DRAFT`. |
+| `FiberInvoice` | Hold invoice state | `paymentHash` unique; `finalExpiryDeltaMs` defaults to 7 days; stores `tlcExpiryAt` and `holdDeadlineAt`. |
+| `Preimage` | Encrypted settlement secret | Ciphertext and key version; encryption code is not implemented. |
+| `Delivery` | Delivery note/file metadata | File storage is not implemented. |
+| `Dispute` | Buyer dispute and resolution | Status enum; admin resolution is not implemented. |
+| `LedgerEntry` | Buyer charge, platform fee, creator payable, cash-out, refund, Fiber fee | Types exist; ledger writing is not wired. |
+| `DealEvent` | Timeline/audit events | Used by the intended worker/API. |
+| `AuditEvent` | Admin/system audit log | Includes optional IP/user agent. |
+| `Job` | Background work queue | Intended for invoice polling and deadline cancellation; no worker exists. |
+| `IdempotencyKey` | Request replay protection | Schema exists; middleware is not implemented. |
+
+**Important:** the frontend does not read any of these tables. The only API route that touches the database is the public-deal lookup, and there is no route to create a deal.
+
+---
+
+## 6. Fiber integration
+
+### Topology used in the spike
+
+- **Buyer node:** RPC `127.0.0.1:8227`, P2P `8228`.
+- **Merchant node:** RPC `127.0.0.1:8237`, P2P `8238`.
+- 500 CKB private channel, buyer → merchant.
+- CKB testnet (`Fibt`), Fiber `v0.10.1`.
+- The merchant/escrow and creator share the merchant node in the demo topology. Production would separate them.
+
+### Hold-invoice lifecycle
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Creator
+  participant A as Holdly API (intended)
+  participant M as Fiber merchant node
+  participant B as Buyer
+  participant N as CKB testnet
+
+  C->>A: Create deal
+  A->>M: new_invoice(payment_hash, amount, final_expiry_delta=7d)
+  M-->>A: Encoded hold invoice
+  A-->>B: Checkout link
+  B->>M: send_payment(invoice)
+  M-->>A: get_invoice → Received
+  A->>A: Verify TLC expiry, set FUNDS_LOCKED
+  C->>A: Deliver
+  B->>A: Approve
+  A->>M: settle_invoice(payment_hash, preimage)
+  M-->>N: Settle held TLC
+  M-->>A: Paid
+  A->>A: RELEASED
+```
+
+Refund path:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Holdly API (intended)
+  participant M as Fiber merchant node
+  participant B as Buyer
+
+  Note over A: Deadline reached, no delivery<br/>or admin upholds a dispute
+  A->>M: cancel_invoice(payment_hash)
+  M-->>B: Held TLC released
+  M-->>A: Cancelled / payment Failed
+  A->>A: REFUNDED
+```
+
+### What was actually proven
+
+The spike in `docs/fiber.md` proves:
+
+- `new_invoice` with `payment_hash` only.
+- `send_payment` → `Inflight` → invoice `Received`.
+- `settle_invoice` → `Paid`; buyer payment `Success`.
+- `cancel_invoice` → `Cancelled`; buyer payment `Failed`; balances restored.
+- Unpaid invoice → `Expired`.
+- 7-day `final_expiry_delta` → ~172-hour held TLC; cancel still works.
+
+### Critical behavior
+
+A paid hold does **not** auto-expire at the invoice’s `expiry_time`. A 30-second invoice was still `Received` at 35 seconds. After `Received`, the app owns the refund deadline and must call `cancel_invoice` at `hold_deadline_at`.
+
+### What is not implemented
+
+- No `new_invoice`, `send_payment`, `get_invoice`, `settle_invoice`, or `cancel_invoice` call exists in the app.
+- No preimage generation, encryption, storage, or retrieval exists in the app.
+- No worker polls invoices or enforces the hold deadline.
+- No RUSD UDT invoice has been created.
+- No wallet or node management UI exists.
+
+---
+
+## 7. Deal state machine
+
+`src/server/deals/stateMachine.ts` defines the allowed transitions and guards. The UI’s `?preview=STATE` switcher can display any state; it does not execute these transitions.
+
+| From | To | Actor | Guard |
+|---|---|---|---|
+| `DRAFT` | `AWAITING_PAYMENT` | `CREATOR` | Required fields valid, amount positive |
+| `AWAITING_PAYMENT` | `FUNDS_LOCKED` | `SYSTEM` | Invoice `Received` |
+| `AWAITING_PAYMENT` | `EXPIRED` | `SYSTEM` | Invoice `Expired` |
+| `FUNDS_LOCKED` | `DELIVERED` | `CREATOR` | Delivery exists before deadline |
+| `FUNDS_LOCKED` | `REFUNDED` | `CREATOR` | Cancellation allowed, invoice not settled |
+| `DELIVERED` | `RELEASED` | `BUYER` | Buyer approved, invoice `Received` |
+| `DELIVERED` | `DISPUTED` | `BUYER` | Within review window |
+| `DELIVERED` | `RELEASED` | `SYSTEM` | Review window elapsed, TLC settle buffer available |
+| `DISPUTED` | `RELEASED` | `ADMIN` | Evidence supports creator |
+| `DISPUTED` | `REFUNDED` | `ADMIN` | Evidence supports buyer |
+| `FUNDS_LOCKED` | `REFUNDED` | `SYSTEM` | Hold deadline reached or TLC expired |
+| `DELIVERED` | `REFUNDED` | `SYSTEM` | Hold deadline reached or TLC expired |
+
+Terminal states: `RELEASED`, `REFUNDED`, `EXPIRED`. `resolveTransition` returns an allowed/blocked result; `assertTransition` throws `InvalidTransitionError` for illegal transitions.
+
+### Reconcile mapping
+
+`src/server/deals/reconcile.ts` maps Fiber observations to actions:
+
+| Deal state | Invoice state | Condition | Action |
+|---|---|---|---|
+| Any terminal | Any | — | `NOOP` |
+| `AWAITING_PAYMENT` | `RECEIVED` | — | `FUNDS_LOCKED` |
+| `AWAITING_PAYMENT` | `EXPIRED` | — | `EXPIRED` |
+| `AWAITING_PAYMENT` | `OPEN` | Past invoice expiry | `EXPIRED` |
+| `FUNDS_LOCKED` / `DELIVERED` | `RECEIVED` | Hold deadline reached | `REFUNDED` |
+| `FUNDS_LOCKED` / `DELIVERED` | `RECEIVED` | TLC expired first | `ADMIN_ALERT` |
+| `DELIVERED` | `PAID` | — | `RELEASED` |
+| `FUNDS_LOCKED` / `DELIVERED` | `CANCELLED` | — | `REFUNDED` |
+| `DISPUTED` | `RECEIVED` | — | `NOOP` (admin path) |
+
+The module is pure decision logic. It does not call Fiber or write to the database.
+
+---
+
+## 8. Hold policy and deadlines
+
+`src/server/deals/holdPolicy.ts` computes:
+
+```text
+reviewWindowEndsAt = deliverableDeadlineAt + reviewWindowHours
+tlcExpiryMinusBuffer = tlcExpiryAt - bufferHours
+holdDeadlineAt = min(reviewWindowEndsAt, tlcExpiryMinusBuffer)
+```
+
+If no TLC expiry is known, `holdDeadlineAt` is `reviewWindowEndsAt`. The demo factory uses 48 review hours, a 1-hour buffer, and a 7-day final expiry delta.
+
+### Implementation
+
+`docs/fiber.md` §5.2 specifies:
+
+```text
+hold_deadline_at = min(deal.deadline_at + review_window, tlc_expiry_at - 1 hour)
+```
+
+`holdPolicy.ts` implements this formula. The unit tests cover the review window, the TLC-expiry cap, and the no-TLC case.
+
+### Missing hold check
+
+`docs/fiber.md` §5.2 also requires:
+
+```text
+required_hold_at = max(now + 1 hour, deadline + review_window + 1 hour)
+if tlc_expiry_at < required_hold_at: cancel_invoice immediately
+```
+
+This check is not implemented in `holdPolicy.ts` or `reconcile.ts`.
+
+---
+
+## 9. Fees and ledger
+
+### Fee basis
+
+All basis points apply to the gross project amount:
+
+| Fee | bps | $750 example |
+|---|---:|---:|
+| Buyer fee | 450 | $33.75 |
+| Creator escrow fee | 300 | $22.50 |
+| Creator cash-out fee | 200 | $15.00 |
+| Total keeping RUSD | 750 | $56.25 |
+| Total with cash-out | 950 | $71.25 |
+
+### Ledger intent (from the build reference)
+
+On payment:
+
+- Debit buyer charge (amount + buyer fee).
+- Credit platform fee (buyer margin + creator escrow).
+- Credit creator payable (amount − creator escrow).
+
+On cash-out:
+
+- Debit creator payable.
+- Credit cash-out fee.
+- Credit creator net (mock M-Pesa).
+
+On refund:
+
+- Reverse the creator payable and platform fee.
+- Return the buyer charge, including the 4.5% client fee.
+
+The `LedgerEntryType` enum and `LedgerEntry` model exist, but no ledger-writing code is implemented.
+
+---
+
+## 10. Security and trust boundaries
+
+| Boundary | Current state | Required before real money |
+|---|---|---|
+| Browser → API | No calls; no CORS | Same-origin proxy or explicit CORS; CSRF protection for cookie auth |
+| API → database | Prisma with optional `DATABASE_URL` | Auth, least-privilege DB role, migrations, backups |
+| API → Fiber RPC | Health check only; localhost default | Private network, auth, request timeouts, retry policy |
+| Preimage | Not implemented | Generate 32 random bytes; encrypt at rest; never log or return to browser |
+| Fiber node keys | Testnet keys under gitignored `scripts/fiber-spike/node-*` | Separate production keys; secret manager; rotation |
+| Deal access | No auth; public ID is the only lookup key | Creator sessions, buyer link tokens, rate limits, audit trail |
+| Idempotency | Schema table exists; no middleware | Enforce on create/settle/cancel/refund |
+| Logging | Pino; no PII policy | Redact emails, tokens, preimages, and RPC credentials |
+
+### No smart contracts
+
+There is no contract layer to audit. The escrow primitive is a Fiber hold invoice. Do not add contract addresses or ABIs to this repository without an actual deployment.
+
+---
+
+## 11. Dependencies and constraints
+
+- **Node.js 22.12+** — required by Vitest 5; Node 24 is tested.
+- **Prisma 6.19.3** — pinned intentionally. `npm audit` reports 4 high-severity advisories in Prisma 6 dev tooling; the suggested fix is a Prisma 7 major upgrade.
+- **RUSD decimals** — `docs/fiber.md` lists 8 from the pinned testnet configuration and official guide; the UI uses 6. The on-chain value has not been independently checked in this repository; verify it before changing the UI constants. See `docs/fiber.md` §6 and `src/features/deals/constants.ts`.
+- **No migrations** — `prisma db push` is the quickest demo path; production needs an initial migration.
+- **No production server build** — the API runs TypeScript through `tsx`. Add a build step or process manager for deployment.
+- **No CORS** — the UI and API are separate origins locally, but the UI does not call the API. Add CORS or a same-origin proxy when wiring them.
+
+---
+
+## 12. Known gaps
+
+1. UI → API integration is absent.
+2. API → Fiber integration is absent.
+3. RUSD channel and UDT invoice lifecycle are unproven.
+4. The “TLC too short, cancel immediately” guard is missing.
+5. RUSD decimals conflict (6 vs 8); verify on-chain before changing the UI constants.
+6. No auth, sessions, email, file storage, card, KYC, M-Pesa, or dispute implementation.
+7. No migrations, seed, or ledger-writing code.
+8. No public deployment, demo video, CI/CD, or E2E suite.
+
+These gaps are intentional for this prototype and are disclosed in the README. They should be resolved in the order above before handling real money.
