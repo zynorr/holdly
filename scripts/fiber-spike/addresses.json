@@ -1,0 +1,22 @@
+﻿[
+  {
+    "Node": "buyer",
+    "NodeName": "holdly-buyer",
+    "RpcUrl": "http://127.0.0.1:8227",
+    "P2pAddress": "/ip4/127.0.0.1/tcp/8228",
+    "TestnetAddress": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqg60gnk7llyc00x72qa034zp8gsd3pumtcnf8w4m",
+    "LockArg": "0x1a7a276f7fe4c3de6f281d7c6a209d106c43cdaf",
+    "CkbPubkey": "0344e58cb13000934dab16c71a9b60c478275c35c4f76df323e0f5cc0572a355cd",
+    "FiberPubkey": "031bdf94b40fe125b96827ddb3711e2fa4b7e8de9399849bcc345676d1bd1df45e"
+  },
+  {
+    "Node": "merchant",
+    "NodeName": "holdly-merchant",
+    "RpcUrl": "http://127.0.0.1:8237",
+    "P2pAddress": "/ip4/127.0.0.1/tcp/8238",
+    "TestnetAddress": "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqdq780nwqtps6zv3czvcyg9ljmya9yvemqwhyy76",
+    "LockArg": "0xa0f1df3701618684c8e04cc1105fcb64e948ccec",
+    "CkbPubkey": "0295d47188c4d62fe9d50d3043cf6a5fc4af5b5439a63abbd8405245eeee7e443f",
+    "FiberPubkey": "03289a288d44dbc3dc3606a84b70ea1fedf5ae5331134e34d94b23d5083531ca69"
+  }
+]
