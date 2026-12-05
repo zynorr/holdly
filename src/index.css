@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+:root {
+  --holdly-canvas: #F5F5F5;
+  --holdly-surface: #FFFFFF;
+  --holdly-recessed: #EBEBE8;
+  --holdly-ink: #111111;
+  --holdly-muted: #535353;
+  --holdly-subtle: #737373;
+  --holdly-accent: #6D28D9;
+  --holdly-accent-hover: #5B21B6;
+  --holdly-green: #059669;
+  --holdly-amber: #D97706;
+  --holdly-danger: #DC2626;
+  --holdly-border: #DCDCD8;
+}
+
+@layer base {
+  html {
+    background-color: var(--holdly-canvas);
+    color: var(--holdly-ink);
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--holdly-canvas);
+    color: var(--holdly-ink);
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+}
+
+/* Monumental condensed editorial display face inspired by Swiss architectural posters */
+.font-condensed {
+  font-family: "Anton", Impact, "Arial Narrow", sans-serif;
+  letter-spacing: 0.01em;
+  line-height: 0.94;
+}
+
+.font-display {
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.028em;
+}
+
+.font-mono-tabular {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Continuous 4-column architectural vertical hairlines matching gallery grid */
+.holdly-arch-grid {
+  background-image: linear-gradient(
+    to right,
+    rgba(17, 17, 17, 0.065) 1px,
+    transparent 1px
+  );
+  background-size: 25% 100%;
+}
+
+.holdly-card-shadow {
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.03);
+}
+
+.ledger-leader {
+  flex: 1 1 auto;
+  border-bottom: 1px dotted #C8C8C4;
+  margin: 0 0.65rem;
+  transform: translateY(-0.28rem);
+  min-width: 1rem;
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+    background-image: none !important;
+    color: #111111 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-receipt {
+    border: 1px solid #111111 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+}

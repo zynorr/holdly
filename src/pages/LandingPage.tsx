@@ -1,0 +1,345 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, ArrowUpRight, Lock, ShieldCheck, Wallet } from 'lucide-react';
+import { EscrowFlow3D } from '../components/holdly/EscrowFlow3D';
+import { EscrowReceiptSlip } from '../components/holdly/EscrowReceiptSlip';
+import { FeeBreakdown } from '../components/holdly/FeeBreakdown';
+import { StateBadge } from '../components/holdly/StateBadge';
+import { buttonClasses } from '../components/ui/button';
+import { HOLDLY_DESCRIPTOR, TESTNET_DISCLAIMER } from '../features/deals/constants';
+
+export function LandingPage() {
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+
+  return (
+    <div className="w-full">
+      {/* Full-Width Atmospheric Architectural Hero Stage (inspired by hushamsam.com) */}
+      <section className="relative bg-[#0B0B0B] text-[#F5F5F5] border-b border-[#111111] overflow-hidden">
+        {/* Background Atmospheric Studio Layer + CSS Architectural Fallback */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 75% 25%, rgba(109, 40, 217, 0.22) 0%, transparent 55%), linear-gradient(135deg, #161618 0%, #0D0D0F 60%, #070708 100%)',
+          }}
+        >
+          {!heroImgFailed ? (
+            <img
+              src="/src/assets/images/hero_architectural_studio_1796416305220.jpg"
+              alt="Monochrome concrete architectural studio"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgFailed(true)}
+              className="h-full w-full object-cover object-center opacity-55"
+            />
+          ) : null}
+          {/* Editorial dark scrim ensuring high WCAG contrast for hero text */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0B] via-[#0B0B0B]/65 to-[#0B0B0B]/35" />
+          {/* Architectural vertical 4-column hairlines inside hero */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              backgroundImage:
+                'linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px)',
+              backgroundSize: '25% 100%',
+            }}
+          />
+        </div>
+
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-14 md:pt-20 md:pb-20 min-h-[540px] md:min-h-[620px] flex flex-col justify-between gap-12">
+          {/* Top Metadata Rail */}
+          <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#C4C4C0] border-b border-white/15 pb-4">
+            <span>[{HOLDLY_DESCRIPTOR}]</span>
+            <span className="text-[#F5F5F5]">[Kenyan creators → US, UK, EU, CA &amp; AU clients]</span>
+          </div>
+
+          {/* Bottom Split Layout: Monumental Condensed H1 Left + Editorial Action Panel Right */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-end">
+            <div className="lg:col-span-7 space-y-5">
+              <p className="text-xs font-mono-tabular uppercase tracking-[0.1em] text-[#C4B5FD]">
+                [Escrow links · $300–$1,000 projects]
+              </p>
+              <h1
+                className="font-condensed uppercase text-[#F5F5F5] tracking-[0.01em]"
+                style={{ fontSize: 'clamp(3.25rem, 7.6vw, 6.5rem)', lineHeight: 0.91 }}
+              >
+                Held until <span className="text-[#C4B5FD]">delivered.</span>
+              </h1>
+              <p className="text-base sm:text-[17px] text-[#D4D4D4] leading-relaxed max-w-[52ch]">
+                Built for Kenyan designers, illustrators, video editors, and web creators working
+                with international clients on $300–$1,000 projects. Share one escrow link, hold
+                payment before work, and release funds on approval.
+              </p>
+            </div>
+
+            <div className="lg:col-span-5 lg:border-l lg:border-white/20 lg:pl-8 space-y-5">
+              <div className="grid grid-cols-3 gap-3 sm:gap-4 border-y border-white/20 py-4 text-xs font-mono-tabular">
+                <div>
+                  <p className="text-[#C4C4C0]">[Target project scope]</p>
+                  <p className="text-sm sm:text-base font-semibold text-white mt-1 whitespace-nowrap">
+                    $300–$1k
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[#C4C4C0]">[Client review window]</p>
+                  <p className="text-sm sm:text-base font-semibold text-white mt-1 whitespace-nowrap">
+                    48 hours
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[#C4C4C0]">[All-in RUSD / M-Pesa fee]</p>
+                  <p className="text-sm sm:text-base font-semibold text-[#C4B5FD] mt-1 whitespace-nowrap">
+                    7.5% / 9.5%
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  to="/deals/new"
+                  className="inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-[2px] bg-[#F5F5F5] text-[#111111] font-mono-tabular text-xs uppercase tracking-[0.08em] font-semibold hover:bg-[#C4B5FD] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <span>Create a demo deal</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/d/tok-fjord-await"
+                  className="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-[2px] border border-white/35 bg-transparent text-[#F5F5F5] font-mono-tabular text-xs uppercase tracking-[0.08em] hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <span>See a demo deal</span>
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <p className="text-xs font-mono-tabular text-[#C4C4C0]">
+                UI preview — no payment was created
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 01: Asymmetric Architectural Preview + Interactive Escrow Receipt Slip */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 md:py-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          <div className="lg:col-span-5 space-y-6">
+            <div className="space-y-3">
+              <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#535353]">
+                [01] Escrow receipt preview
+              </p>
+              <h2 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111] text-balance">
+                Built for cross-border creative handoffs.
+              </h2>
+              <p className="text-sm sm:text-[15px] text-[#535353] leading-relaxed">
+                No vague invoices or awkward advance negotiations. A Holdly link records the exact
+                project fee upfront, documents deliverables, and releases the creator share on
+                client sign-off.
+              </p>
+            </div>
+
+            {/* Architectural Specification Ledger */}
+            <dl className="border-t border-[#DCDCD8] divide-y divide-[#DCDCD8] text-sm">
+              <div className="py-3.5 flex items-center justify-between gap-4">
+                <dt className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#535353]">
+                  [Creator corridor]
+                </dt>
+                <dd className="font-medium text-[#111111] text-right">
+                  Kenyan creators → US, UK, EU, CA &amp; AU clients
+                </dd>
+              </div>
+              <div className="py-3.5 flex items-center justify-between gap-4">
+                <dt className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#535353]">
+                  [Review window]
+                </dt>
+                <dd className="font-medium text-[#111111] text-right">
+                  48 hours fixed inspection
+                </dd>
+              </div>
+              <div className="py-3.5 flex items-center justify-between gap-4">
+                <dt className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#535353]">
+                  [Payout rails]
+                </dt>
+                <dd className="font-mono-tabular font-medium text-[#111111] text-right">
+                  RUSD · M-Pesa cash-out (mock)
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="lg:col-span-7">
+            <EscrowReceiptSlip />
+          </div>
+        </div>
+      </section>
+
+      {/* Section 02: Interactive 3D Motion Workflow */}
+      <section className="border-y border-[#DCDCD8] bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 md:py-24">
+          <EscrowFlow3D />
+        </div>
+      </section>
+
+      {/* Section 03: Transparent Fees ($750 Worked Example) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 md:py-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          <div className="lg:col-span-5 space-y-6">
+            <div className="space-y-3">
+              <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#535353]">
+                [03] Transparent fees
+              </p>
+              <div className="flex items-start gap-2">
+                <h2 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111] text-balance">
+                  Clear pricing before anyone pays
+                </h2>
+              </div>
+              <p className="text-sm sm:text-[15px] text-[#535353] leading-relaxed">
+                Every fee applies to the gross project amount. Clients pay a 4.5% service fee at
+                checkout; creators pay 3.0% escrow on approval, plus 2.0% only when cashing out to
+                M-Pesa.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-[2px] bg-white border border-[#DCDCD8] p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-mono-tabular uppercase tracking-[0.04em] text-[#059669]">
+                  <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Keep RUSD</span>
+                </div>
+                <p className="font-mono-tabular text-2xl font-bold text-[#111111]">$727.50</p>
+                <p className="text-[13px] text-[#535353] leading-snug">
+                  7.5% all-in · 4.5% client + 3.0% escrow
+                </p>
+              </div>
+
+              <div className="rounded-[2px] bg-white border border-[#DCDCD8] p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-mono-tabular uppercase tracking-[0.04em] text-[#6D28D9]">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>M-Pesa cash-out (mock)</span>
+                </div>
+                <p className="font-mono-tabular text-2xl font-bold text-[#111111]">$712.50</p>
+                <p className="text-[13px] text-[#535353] leading-snug">
+                  9.5% all-in · adds 2.0% cash-out fee
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3">
+              <Link to="/deals/new" className={buttonClasses('primary', 'md')}>
+                Open demo deal form
+              </Link>
+              <Link to="/deals/deal-northstar/cashout" className={buttonClasses('outline', 'md')}>
+                Preview $750 cash-out
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7">
+            <div className="rounded-[2px] border border-[#111111] bg-white overflow-hidden">
+              <div className="bg-[#111111] text-white px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#C4C4C0]">
+                    [Worked example · $750.00 deal]
+                  </p>
+                  <h3 className="font-display text-lg font-bold text-white mt-0.5">
+                    Exact fee breakdown
+                  </h3>
+                </div>
+                <span className="font-mono-tabular text-xs border border-white/25 text-[#F5F5F5] px-2.5 py-1 rounded-[2px] whitespace-nowrap">
+                  7.5% RUSD · 9.5% M-Pesa
+                </span>
+              </div>
+              <div className="p-6">
+                <FeeBreakdown
+                  grossUsdCents={75_000}
+                  mode="full"
+                  includeCashout
+                  showAllocationBar
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 04: Escrow Rules + State Gallery Link */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
+        <div className="rounded-[2px] border border-[#111111] bg-white p-6 sm:p-8 lg:p-10 space-y-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="max-w-2xl space-y-2">
+              <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#535353]">
+                [04] Escrow rules
+              </p>
+              <div className="flex items-start gap-2">
+                <h2 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111] text-balance">
+                  Built for both sides of the handoff
+                </h2>
+                <span className="font-mono-tabular text-xs font-semibold text-[#535353] mt-1">
+                  (03)
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <StateBadge state="FUNDS_LOCKED" />
+              <StateBadge state="DELIVERED" />
+              <StateBadge state="DISPUTED" />
+              <StateBadge state="RELEASED" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 border-y border-[#DCDCD8] divide-y md:divide-y-0 md:divide-x divide-[#DCDCD8]">
+            <div className="py-6 md:pr-6 space-y-2">
+              <p className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#6D28D9]">
+                [01]
+              </p>
+              <p className="text-base font-semibold text-[#111111]">
+                Hold before work starts
+              </p>
+              <p className="text-sm text-[#535353] leading-relaxed">
+                The client's payment is held before the delivery clock starts. Funds stay in the
+                Fiber hold invoice, not with Holdly.
+              </p>
+            </div>
+            <div className="py-6 md:px-6 space-y-2">
+              <p className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#6D28D9]">
+                [02]
+              </p>
+              <p className="text-base font-semibold text-[#111111]">Fixed 48-hour client review</p>
+              <p className="text-sm text-[#535353] leading-relaxed">
+                Clients get 48 hours to inspect files and approve release or open a dispute.
+              </p>
+            </div>
+            <div className="py-6 md:pl-6 space-y-2">
+              <p className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#6D28D9]">
+                [03]
+              </p>
+              <p className="text-base font-semibold text-[#111111]">
+                Dispute and refund paths
+              </p>
+              <p className="text-sm text-[#535353] leading-relaxed">
+                If the delivery deadline passes without handoff, the hold is cancelled and the
+                full checkout amount is returned. Disputes pause release until resolved.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex items-start gap-2.5 max-w-2xl">
+              <ShieldCheck className="h-4 w-4 text-[#6D28D9] mt-0.5 shrink-0" aria-hidden="true" />
+              <p className="text-sm text-[#535353] leading-relaxed">{TESTNET_DISCLAIMER}</p>
+            </div>
+
+            <div className="flex flex-wrap gap-3 shrink-0">
+              <Link to="/deals/new" className={buttonClasses('primary', 'md')}>
+                <span>Create a demo deal</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link to="/demo" className={buttonClasses('outline', 'md')}>
+                Inspect all 8 states
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
