@@ -1,0 +1,213 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CREATOR
+  ADMIN
+}
+
+enum DealStatus {
+  DRAFT
+  AWAITING_PAYMENT
+  FUNDS_LOCKED
+  DELIVERED
+  DISPUTED
+  RELEASED
+  REFUNDED
+  EXPIRED
+}
+
+enum FiberInvoiceStatus {
+  OPEN
+  RECEIVED
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+enum LedgerEntryType {
+  BUYER_CHARGE
+  PLATFORM_FEE
+  CREATOR_PAYABLE
+  CASHOUT
+  REFUND
+  FIBER_FEE
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED_RELEASE
+  RESOLVED_REFUND
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+model User {
+  id            String         @id @default(uuid()) @db.Uuid
+  email         String         @unique @db.Citext
+  passwordHash  String         @map("password_hash")
+  role          Role
+  displayName  String?        @map("display_name")
+  createdAt    DateTime       @default(now()) @db.Timestamptz
+  updatedAt    DateTime       @updatedAt @db.Timestamptz
+
+  creatorProfile CreatorProfile?
+  deals         Deal[]
+}
+
+model CreatorProfile {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  country      String   @default("KE")
+  bio          String?
+  payoutMethod String   @map("payout_method") @default("M_PESA_MOCK")
+  createdAt    DateTime @default(now()) @db.Timestamptz
+  updatedAt    DateTime @updatedAt @db.Timestamptz
+}
+
+model Deal {
+  id                 String        @id @default(uuid()) @db.Uuid
+  publicId          String        @unique
+  creatorId         String
+  creator           User          @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  title             String
+  description      String
+  amountMinor       BigInt        @map("amount_minor")
+  currency          String        @default("USD")
+  buyerEmail        String        @map("buyer_email") @db.Citext
+  buyerName         String?
+  deadlineAt        DateTime      @map("deadline_at") @db.Timestamptz
+  reviewWindowHours Int          @map("review_window_hours") @default(48)
+  status            DealStatus    @default(DRAFT)
+  termsVersion      String?
+  createdAt         DateTime      @default(now()) @db.Timestamptz
+  updatedAt         DateTime      @updatedAt @db.Timestamptz
+
+  fiberInvoice     FiberInvoice?
+  preimage         Preimage?
+  deliveries       Delivery[]
+  dispute          Dispute?
+  ledgerEntries    LedgerEntry[]
+  events           DealEvent[]
+}
+
+model FiberInvoice {
+  id                   String              @id @default(uuid()) @db.Uuid
+  dealId              String              @unique
+  deal                Deal               @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  paymentHash         String              @map("payment_hash") @unique
+  invoiceString       String?
+  amountRusd          Decimal
+  state               FiberInvoiceStatus @default(OPEN)
+  expiresAt           DateTime?          @map("expires_at") @db.Timestamptz
+  finalExpiryDeltaMs BigInt             @map("final_expiry_delta_ms") @default(604800000)
+  receivedAt          DateTime?          @map("received_at") @db.Timestamptz
+  tlcExpiryAt         DateTime?          @map("tlc_expiry_at") @db.Timestamptz
+  holdDeadlineAt     DateTime?          @map("hold_deadline_at") @db.Timestamptz
+  settledAt           DateTime?          @map("settled_at") @db.Timestamptz
+  txHash              String?
+  rawJson             Json?
+  createdAt           DateTime           @default(now()) @db.Timestamptz
+  updatedAt           DateTime           @updatedAt @db.Timestamptz
+}
+
+model Preimage {
+  id         String   @id @default(uuid()) @db.Uuid
+  dealId    String   @unique
+  deal      Deal     @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  ciphertext String
+  keyVersion String
+  createdAt DateTime @default(now()) @db.Timestamptz
+}
+
+model Delivery {
+  id        String   @id @default(uuid()) @db.Uuid
+  dealId   String
+  deal     Deal     @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  note     String?
+  fileKey  String?
+  fileName String?
+  fileSize Int?
+  mimeType String?
+  createdAt DateTime @default(now()) @db.Timestamptz
+}
+
+model Dispute {
+  id               String         @id @default(uuid()) @db.Uuid
+  dealId          String         @unique
+  deal            Deal          @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  reason          String?
+  evidence        String?
+  status          DisputeStatus @default(OPEN)
+  resolutionNote String?
+  resolvedBy     String?
+  createdAt      DateTime      @default(now()) @db.Timestamptz
+  resolvedAt     DateTime?     @db.Timestamptz
+}
+
+model LedgerEntry {
+  id          String          @id @default(uuid()) @db.Uuid
+  dealId     String
+  deal       Deal            @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  type       LedgerEntryType
+  amountMinor BigInt
+  currency   String
+  txHash     String?
+  metadata   Json?
+  createdAt  DateTime        @default(now()) @db.Timestamptz
+}
+
+model DealEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  dealId   String
+  deal     Deal     @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  type     String
+  actor    String
+  data     Json?
+  createdAt DateTime @default(now()) @db.Timestamptz
+}
+
+model AuditEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId  String?
+  action   String
+  entity   String
+  entityId String?
+  metadata Json?
+  ip       String?  @db.Inet
+  userAgent String?
+  createdAt DateTime @default(now()) @db.Timestamptz
+}
+
+model Job {
+  id          String    @id @default(uuid()) @db.Uuid
+  type       String
+  payload    Json?
+  status     JobStatus @default(PENDING)
+  runAt      DateTime  @default(now()) @db.Timestamptz
+  attempts   Int       @default(0)
+  maxAttempts Int     @default(5)
+  lastError  String?
+  lockedAt   DateTime? @db.Timestamptz
+  lockedBy  String?
+}
+
+model IdempotencyKey {
+  key           String   @id
+  userId        String?
+  requestHash  String
+  responseJson Json?
+  createdAt    DateTime @default(now()) @db.Timestamptz
+}
