@@ -33,8 +33,11 @@ export const ALLOWED_TRANSITIONS: readonly AllowedTransition[] = [
   { from: 'DELIVERED', to: 'RELEASED', actor: 'SYSTEM', guard: 'review_window_elapsed_tlc_settle_buffer' },
   { from: 'DISPUTED', to: 'RELEASED', actor: 'ADMIN', guard: 'evidence_supports_creator' },
   { from: 'DISPUTED', to: 'REFUNDED', actor: 'ADMIN', guard: 'evidence_supports_buyer' },
-  { from: 'FUNDS_LOCKED', to: 'REFUNDED', actor: 'SYSTEM', guard: 'hold_deadline_reached_or_tlc_expired' },
-  { from: 'DELIVERED', to: 'REFUNDED', actor: 'SYSTEM', guard: 'hold_deadline_reached_or_tlc_expired' },
+  // A SYSTEM refund requires the app cancel deadline. An expired TLC alone is
+  // not evidence of a refund: reconcile.ts raises ADMIN_ALERT because
+  // cancel_invoice can no longer release the payment (docs/fiber.md §5.4).
+  { from: 'FUNDS_LOCKED', to: 'REFUNDED', actor: 'SYSTEM', guard: 'hold_deadline_reached' },
+  { from: 'DELIVERED', to: 'REFUNDED', actor: 'SYSTEM', guard: 'hold_deadline_reached' },
 ] as const;
 
 export interface TransitionContext {
@@ -101,8 +104,8 @@ function guardSatisfied(guard: string, context: TransitionContext): boolean {
       return context.evidenceSupportsBuyer === true;
     case 'hold_too_short':
       return context.holdTooShort === true;
-    case 'hold_deadline_reached_or_tlc_expired':
-      return context.holdDeadlineReached === true || context.tlcExpired === true;
+    case 'hold_deadline_reached':
+      return context.holdDeadlineReached === true;
     default:
       return false;
   }

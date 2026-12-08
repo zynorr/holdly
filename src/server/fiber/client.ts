@@ -75,7 +75,8 @@ const pendingTlcSchema = z
     // u128 base units; the app does not use it here.
     amount: uintHexSchema,
     payment_hash: hash256Schema,
-    // Unix milliseconds. docs/fiber.md §4.5 observed ~172h remaining for a 7-day hold.
+    // Unix milliseconds. docs/fiber.md §4.4 observed ~172h remaining for a 7-day hold
+    // (168h invoice delta + the minimum 4h random privacy delta).
     expiry: uintHexSchema,
     status: z.unknown().optional(),
   })

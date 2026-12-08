@@ -162,7 +162,7 @@ An invoice that is never paid does auto-expire at `expiry_time`. This is the onl
 | Merchant `final_expiry_delta` | 7 days = `604800000` ms (`0x240c8400`) |
 | Buyer `tlc_expiry_limit` | 8 days = `691200000` ms |
 | Invoice status after payment | `Received` |
-| Observed TLC remaining | **~172 hours** (7 days + ~4-hour channel delta) |
+| Observed TLC remaining | **~172 hours** (7 days + the minimum 4-hour random privacy delta) |
 | After `cancel_invoice` | `Cancelled`, payment `Failed`, balances unchanged |
 
 This proves the hold can cover a 5-day project deadline plus a 48-hour review window. The invoice encoded the requested 7-day minimum (`0x240c8400`); the actual pending TLC expiry in `list_channels` was ~172 hours out.
@@ -175,9 +175,9 @@ This proves the hold can cover a 5-day project deadline plus a 48-hour review wi
 | 48h | 72h | ~64h | cancelled, refunded |
 | 7 days | 8 days | ~172h | cancelled, refunded |
 
-Lesson: the invoice's encoded `final_htlc_minimum_expiry_delta` is a **minimum**, not the actual hold. The actual held TLC is set by the payer's limit, the invoice final delta, and route deltas. The app must read `list_channels.pending_tlcs[].expiry` after `Received` and verify it, rather than assuming the invoice expiry or the encoded minimum is the hold.
+Lesson: the invoice's encoded `final_htlc_minimum_expiry_delta` is a **minimum**, not the actual hold. The actual held TLC is set by the payer's limit, the invoice final delta, and Fiber's random privacy delta. The app must read `list_channels.pending_tlcs[].expiry` after `Received` and verify it, rather than assuming the invoice expiry or the encoded minimum is the hold.
 
-`new_invoice` does **not** default to a 64-hour hold. In v0.10.1 the RPC default is 160 minutes (`9,600,000` ms); `fiber-types` uses a 24-hour fallback only when the invoice omits the final-expiry attribute entirely. The ~64-hour TLC observed here is consistent with the buyer's 72-hour `tlc_expiry_limit` and route deltas; it is not a 64-hour Fiber default. That is enough for a 48-hour review window but not for a 5-day deadline plus 48-hour review. The demo must explicitly request 7 days and verify the actual TLC.
+`new_invoice` does **not** default to a 64-hour hold. In v0.10.1 the RPC default is 160 minutes (`9,600,000` ms); `fiber-types` uses a 24-hour fallback only when the invoice omits the final-expiry attribute entirely. The ~64-hour TLC observed here is consistent with the buyer's 72-hour `tlc_expiry_limit` and Fiber's random privacy delta (a multiple of 4 hours, capped by that limit); it is not a 64-hour Fiber default. `DEFAULT_TLC_EXPIRY_DELTA` is 4 hours in `fiber-lib/src/fiber/config.rs`, and `build_router_from_path` adds a random multiple of it to every hop while enforcing `tlc_expiry_limit` as a hard cap. That is enough for a 48-hour review window but not for a 5-day deadline plus 48-hour review. The demo must explicitly request 7 days and verify the actual TLC.
 
 ---
 

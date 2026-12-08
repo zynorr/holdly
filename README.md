@@ -278,7 +278,7 @@ The fee model is implemented in the UI and unit tests. No real payment is proces
 | Database | PostgreSQL + Prisma 6 | Schema and deal lookup; no migrations committed |
 | Blockchain | CKB testnet (`Fibt`), Fiber `v0.10.1` | Hold invoices and TLC lifecycle in the manual spike |
 | Asset | RUSD testnet UDT | Intended settlement asset; 8 decimals, **leg not proven** |
-| Testing | Vitest 5, `tsc --noEmit` | 60 unit tests and type checking |
+| Testing | Vitest 5, `tsc --noEmit` | 62 unit tests and type checking |
 | Browser checks | Headless Chrome/Edge via CDP | 39 responsiveness checks at 375/768/1440 |
 | Tooling | `tsx`, npm | API execution and dependency management |
 
@@ -539,13 +539,13 @@ node scripts/ui-sweep.mjs http://localhost:3003
 | File | Tests | Covers |
 |---|---:|---|
 | `src/features/deals/money.test.ts` | 7 | $750 fee math, 8-decimal RUSD base-unit conversion, derived bps labels, USD parsing, validation, 8-state fixture coverage, dashboard totals |
-| `src/server/deals/stateMachine.test.ts` | 17 | Allowed/blocked transitions, actor guards, TLC-expiry guards, refund-on-short-hold, terminal states, invalid transitions |
+| `src/server/deals/stateMachine.test.ts` | 19 | Allowed/blocked transitions, actor guards, TLC-expiry guards, refund-on-short-hold, system refund deadline, terminal states, invalid transitions |
 | `src/server/deals/holdPolicy.test.ts` | 7 | Required hold, deadline vs TLC expiry, buffer, review window, 7-day delta, missing TLC |
 | `src/server/deals/reconcile.test.ts` | 18 | Lock, expire, release, refund, short-hold refund, expired-TLC precedence, admin alert, terminal-state safety |
 | `src/server/fiber/client.test.ts` | 11 | Array RPC params, wire status mapping, hex/numeric TLC-expiry parsing, malformed-hex rejection, typed settle/cancel |
-| **Total** | **60** | |
+| **Total** | **62** | |
 
-With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 60 passing tests.
+With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 62 passing tests.
 
 ### UI sweep
 

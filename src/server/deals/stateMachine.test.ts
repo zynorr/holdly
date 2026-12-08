@@ -45,11 +45,28 @@ describe('Holdly deal state machine', () => {
     expect(outcome.allowed).toBe(false);
   });
 
-  it('allows FUNDS_LOCKED → REFUNDED when the TLC expired even if the hold deadline has not', () => {
+  it('rejects FUNDS_LOCKED → REFUNDED when only the TLC expired (admin alert required)', () => {
     const outcome = resolveTransition('FUNDS_LOCKED', 'REFUNDED', {
       actor: 'SYSTEM',
       holdDeadlineReached: false,
       tlcExpired: true,
+    });
+    expect(outcome.allowed).toBe(false);
+  });
+
+  it('allows FUNDS_LOCKED → REFUNDED when the hold deadline is reached', () => {
+    const outcome = resolveTransition('FUNDS_LOCKED', 'REFUNDED', {
+      actor: 'SYSTEM',
+      holdDeadlineReached: true,
+      tlcExpired: false,
+    });
+    expect(outcome).toEqual({ allowed: true, transition: 'REFUNDED' });
+  });
+
+  it('allows DELIVERED → REFUNDED when the hold deadline is reached', () => {
+    const outcome = resolveTransition('DELIVERED', 'REFUNDED', {
+      actor: 'SYSTEM',
+      holdDeadlineReached: true,
     });
     expect(outcome).toEqual({ allowed: true, transition: 'REFUNDED' });
   });
