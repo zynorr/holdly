@@ -1,6 +1,6 @@
 # Architecture
 
-> **Scope:** this document describes the repository as it exists today, not the intended production system. The UI is a mock-data prototype; the Express API is a scaffold; the Fiber integration is a manual testnet spike. Dashed or “intended” paths are not wired.
+> **Scope:** this document describes the repository as it exists today, not the intended production system. The UI is a mock-data prototype; the Express API is a scaffold; the Fiber integration is a manual testnet spike plus an unwired service module. Dashed or “intended” paths are not wired.
 
 ---
 
@@ -11,7 +11,7 @@ Holdly is a testnet escrow-link prototype for small cross-border creative deals.
 1. **React SPA** — the interactive demo. It reads local mock fixtures and never calls the API.
 2. **Express API** — a small server scaffold with a health endpoint and one Prisma-backed public-deal lookup.
 3. **PostgreSQL / Prisma** — the intended persistence layer. Optional locally; no migrations are committed.
-4. **Fiber / CKB testnet** — a separate manual spike that proved the hold-invoice lifecycle. It is not connected to the app.
+4. **Fiber / CKB testnet** — a manual spike that proved the hold-invoice lifecycle, plus an unwired service module (`src/server/fiber/holdInvoice.ts`) that implements create/settle/cancel. It is not connected to a route, worker, or the UI.
 
 The separation is deliberate for the demo: the UI can be explored without a database, Fiber node, or wallet.
 
@@ -208,7 +208,7 @@ The diagram shows the core deal relationships. `AuditEvent`, `Job`, and `Idempot
 | `CreatorProfile` | Creator country, bio, payout method | Defaults to `KE` and `M_PESA_MOCK`. |
 | `Deal` | Project scope, amount, deadline, status | `amountMinor` is `BigInt`; status defaults to `DRAFT`. |
 | `FiberInvoice` | Hold invoice state | `paymentHash` unique; `amountRusdBaseUnits` is a `BigInt` in 8-decimal base units; `finalExpiryDeltaMs` defaults to 7 days; stores `tlcExpiryAt` and `holdDeadlineAt`. |
-| `Preimage` | Encrypted settlement secret | Ciphertext and key version; encryption code is not implemented. |
+| `Preimage` | Encrypted settlement secret | AES-256-GCM ciphertext (`v1:iv:tag:ciphertext`) and key version; generation/encryption exists in `src/server/fiber/preimage.ts`, but no route or database write is wired. |
 | `Delivery` | Delivery note/file metadata | File storage is not implemented. |
 | `Dispute` | Buyer dispute and resolution | Status enum; admin resolution is not implemented. |
 | `LedgerEntry` | Buyer charge, platform fee, creator payable, cash-out, refund, Fiber fee | Types exist; ledger writing is not wired. |
@@ -252,7 +252,9 @@ sequenceDiagram
   C->>A: Deliver
   B->>A: Approve
   A->>M: settle_invoice(payment_hash, preimage)
+  M-->>A: OK (preimage stored; TLC settlement queued)
   M-->>N: Settle held TLC
+  A->>M: get_invoice (poll)
   M-->>A: Paid
   A->>A: RELEASED
 ```
@@ -268,8 +270,8 @@ sequenceDiagram
 
   Note over A: Deadline reached, no delivery<br/>or admin upholds a dispute
   A->>M: cancel_invoice(payment_hash)
-  M-->>B: Held TLC released
-  M-->>A: Cancelled / payment Failed
+  M-->>A: Cancelled (status updated; TLC release queued)
+  M-->>B: Held TLC failed/returned
   A->>A: REFUNDED
 ```
 
@@ -290,9 +292,9 @@ A paid hold does **not** auto-expire at the invoice’s `expiry_time`. A 30-seco
 
 ### What is not implemented
 
-- No route or worker calls `new_invoice`, `send_payment`, `settle_invoice`, or `cancel_invoice`; `src/server/fiber/client.ts` exposes typed helpers but is only used for `checkFiberHealth()`.
-- No preimage generation, encryption, storage, or retrieval exists in the app.
-- No worker polls invoices or enforces the hold deadline.
+- No route or worker calls `new_invoice`, `send_payment`, `settle_invoice`, or `cancel_invoice`. `src/server/fiber/client.ts` exposes typed helpers; `src/server/fiber/holdInvoice.ts` uses them for create/settle/cancel/inspect, but only `checkFiberHealth()` is called by the running API.
+- Preimage generation and AES-256-GCM encryption exist in `src/server/fiber/preimage.ts`; encrypted preimages are not yet stored in Postgres or retrieved by a route/worker.
+- No worker polls invoices or enforces the hold deadline. Settlement polling exists only inside `settleHoldInvoice()` for the duration of that call.
 - No RUSD UDT invoice has been created.
 - No wallet or node management UI exists.
 
@@ -315,8 +317,8 @@ A paid hold does **not** auto-expire at the invoice’s `expiry_time`. A 30-seco
 | `DELIVERED` | `RELEASED` | `SYSTEM` | Review window elapsed, TLC settle buffer available |
 | `DISPUTED` | `RELEASED` | `ADMIN` | Evidence supports creator |
 | `DISPUTED` | `REFUNDED` | `ADMIN` | Evidence supports buyer |
-| `FUNDS_LOCKED` | `REFUNDED` | `SYSTEM` | Hold deadline reached or TLC expired |
-| `DELIVERED` | `REFUNDED` | `SYSTEM` | Hold deadline reached or TLC expired |
+| `FUNDS_LOCKED` | `REFUNDED` | `SYSTEM` | Hold deadline reached |
+| `DELIVERED` | `REFUNDED` | `SYSTEM` | Hold deadline reached |
 
 Terminal states: `RELEASED`, `REFUNDED`, `EXPIRED`. `resolveTransition` returns an allowed/blocked result; `assertTransition` throws `InvalidTransitionError` for illegal transitions.
 
@@ -419,7 +421,7 @@ The `LedgerEntryType` enum and `LedgerEntry` model exist, but no ledger-writing 
 | Browser → API | No calls; no CORS | Same-origin proxy or explicit CORS; CSRF protection for cookie auth |
 | API → database | Prisma with optional `DATABASE_URL` | Auth, least-privilege DB role, migrations, backups |
 | API → Fiber RPC | Health check only; localhost default | Private network, auth, request timeouts, retry policy |
-| Preimage | Not implemented | Generate 32 random bytes; encrypt at rest; never log or return to browser |
+| Preimage | Generate/encrypt service exists; no storage or route wiring | Persist AES-256-GCM ciphertext with a key version; never log or return the preimage to the browser |
 | Fiber node keys | Testnet keys under gitignored `scripts/fiber-spike/node-*` | Separate production keys; secret manager; rotation |
 | Deal access | No auth; public ID is the only lookup key | Creator sessions, buyer link tokens, rate limits, audit trail |
 | Idempotency | Schema table exists; no middleware | Enforce on create/settle/cancel/refund |

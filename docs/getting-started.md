@@ -238,7 +238,7 @@ npm run build
 Expected:
 
 - `npm run lint` — `tsc --noEmit` passes with no output.
-- `npm test` — **62 tests** pass (7 money, 19 state machine, 7 hold policy, 18 reconcile, 11 Fiber client).
+- `npm test` — **89 tests** pass (7 money, 19 state machine, 7 hold policy, 18 reconcile, 14 Fiber client, 10 preimage, 14 hold invoice).
 - `npm run build` — Vite writes `dist/`.
 
 For the responsive smoke check, start the UI first, then:

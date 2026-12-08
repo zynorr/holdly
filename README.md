@@ -4,7 +4,7 @@
 
 Holdly is a testnet prototype for small cross-border creative projects. A creator turns a deal into a shareable escrow link. In the intended flow, the buyer pays a Fiber hold invoice, the payment is locked as a pending TLC, the creator delivers, and the merchant node either settles the payment on approval or cancels it to refund the buyer at the hold deadline.
 
-> **Project status: testnet prototype.** The React UI is an interactive demo backed by mock fixtures. The Fiber hold-invoice lifecycle has been run manually on CKB testnet. The RUSD leg is not proven, and the UI is not connected to the API or to Fiber. Card, KYC, M-Pesa, and dispute flows are simulated. Demand has not been validated. No real money moves.
+> **Project status: testnet prototype.** The React UI is an interactive demo backed by mock fixtures. The Fiber hold-invoice lifecycle has been run manually on CKB testnet, and an unwired service module now implements create/settle/cancel with encrypted preimages. The RUSD leg is not proven, and the UI is not connected to the API or to Fiber. Card, KYC, M-Pesa, and dispute flows are simulated. Demand has not been validated. No real money moves.
 
 `Testnet only` · `CKB testnet` · `Fiber v0.10.1` · `No Holdly contracts` · `RUSD leg pending`
 
@@ -50,7 +50,7 @@ Fiber provides the conditional-payment primitive this prototype is built around:
 - The merchant can settle on approval or cancel to release the funds.
 - The invoice's payment expiry is not the hold deadline. After `Received`, the app must call `cancel_invoice` at the hold deadline. This behavior was observed in the spike.
 
-That gives the app a payment state it can act on. It is not a promise stored only in a database. The current repository proves the CKB hold-invoice lifecycle in a manual testnet spike; it does not yet call Fiber from the application.
+That gives the app a payment state it can act on. It is not a promise stored only in a database. The current repository proves the CKB hold-invoice lifecycle in a manual testnet spike and implements it in `src/server/fiber/holdInvoice.ts`; no API route or worker calls that module yet.
 
 ### What is different
 
@@ -278,7 +278,7 @@ The fee model is implemented in the UI and unit tests. No real payment is proces
 | Database | PostgreSQL + Prisma 6 | Schema and deal lookup; no migrations committed |
 | Blockchain | CKB testnet (`Fibt`), Fiber `v0.10.1` | Hold invoices and TLC lifecycle in the manual spike |
 | Asset | RUSD testnet UDT | Intended settlement asset; 8 decimals, **leg not proven** |
-| Testing | Vitest 5, `tsc --noEmit` | 62 unit tests and type checking |
+| Testing | Vitest 5, `tsc --noEmit` | 89 unit tests and type checking |
 | Browser checks | Headless Chrome/Edge via CDP | 39 responsiveness checks at 375/768/1440 |
 | Tooling | `tsx`, npm | API execution and dependency management |
 
@@ -542,10 +542,12 @@ node scripts/ui-sweep.mjs http://localhost:3003
 | `src/server/deals/stateMachine.test.ts` | 19 | Allowed/blocked transitions, actor guards, TLC-expiry guards, refund-on-short-hold, system refund deadline, terminal states, invalid transitions |
 | `src/server/deals/holdPolicy.test.ts` | 7 | Required hold, deadline vs TLC expiry, buffer, review window, 7-day delta, missing TLC |
 | `src/server/deals/reconcile.test.ts` | 18 | Lock, expire, release, refund, short-hold refund, expired-TLC precedence, admin alert, terminal-state safety |
-| `src/server/fiber/client.test.ts` | 11 | Array RPC params, wire status mapping, hex/numeric TLC-expiry parsing, malformed-hex rejection, typed settle/cancel |
-| **Total** | **62** | |
+| `src/server/fiber/client.test.ts` | 14 | Array RPC params, wire status mapping, hex/numeric TLC-expiry parsing, malformed-hex rejection, typed `new_invoice`/`send_payment`/`get_payment`, settle/cancel |
+| `src/server/fiber/preimage.test.ts` | 10 | CSPRNG preimage, SHA-256 commitment vector, AES-256-GCM round-trip, fresh IV, tamper/wrong-key rejection, key parsing |
+| `src/server/fiber/holdInvoice.test.ts` | 14 | Create with `Fibt` + `sha256` + RUSD script, final-delta bounds, encrypted-only storage, settle polling, `SETTLEMENT_PENDING`, idempotent Paid/Cancelled, TLC expiry |
+| **Total** | **89** | |
 
-With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 62 passing tests.
+With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 89 passing tests.
 
 ### UI sweep
 
@@ -633,9 +635,9 @@ See [`docs/deployment.md`](docs/deployment.md) for a fuller checklist. The deplo
 - Add `POST /api/deals` and wire the create-deal form to it.
 - Replace mock fixtures with Prisma queries and add a seed script.
 - Add creator auth/session and buyer link access control.
-- Create, poll, settle, and cancel Fiber hold invoices from the API.
-- Add a worker that calls `cancel_invoice` at `hold_deadline_at`.
-- Encrypt preimages at rest and add idempotency keys around payment actions.
+- Wire the implemented hold-invoice service to API routes; it currently has no route or worker.
+- Add a worker that polls invoices and calls `cancel_invoice` at `hold_deadline_at`.
+- Persist encrypted preimages (the AES-256-GCM service exists) and add idempotency keys around payment actions.
 
 **Blockchain**
 

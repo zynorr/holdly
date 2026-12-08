@@ -14,7 +14,7 @@ The spike had to prove:
 
 1. Hold invoice creation with `payment_hash` only.
 2. Buyer payment → invoice `Received`.
-3. Merchant `settle_invoice(preimage)` → `Paid`.
+3. Merchant `settle_invoice(preimage)`, then polls `get_invoice` until `Paid`.
 4. Buyer payment → merchant `cancel_invoice` → `Cancelled`, funds returned.
 5. An unpaid invoice expires → `Expired`.
 6. The hold can last long enough for the planned 5-day deadline + 48-hour review window.
@@ -192,6 +192,14 @@ Lesson: the invoice's encoded `final_htlc_minimum_expiry_delta` is a **minimum**
 - Set `final_expiry_delta` = **7 days** (`604800000` ms) for the demo. Fiber v0.10.1 source validates this between 9,600,000 ms (160 minutes) and 14 days; the v0.10.1 RPC README text that says “16 hours” is stale.
 - For RUSD, set the RUSD `udt_type_script` and exact base-unit amount.
 
+`src/server/fiber/holdInvoice.ts` implements this in `createHoldInvoice()`: it generates the 32-byte preimage, computes the SHA-256 commitment, encrypts the preimage with AES-256-GCM, and calls `new_invoice` with `Fibt`, `hash_algorithm: "sha256"`, the optional RUSD script, and a final delta checked against the 9,600,000–1,209,600,000 ms bounds. It returns only the ciphertext (`v1:iv:tag:ciphertext`) and key version for storage; the raw preimage never leaves the function.
+
+The intended configuration is `PREIMAGE_ENCRYPTION_KEY` (32 bytes as hex or base64) plus `PREIMAGE_KEY_VERSION` (default `v1`). The service currently takes both as explicit arguments; no route or worker loads them from the environment yet. Generate a key with:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
 ### 5.2 On `Received`
 
 0. Reject payment after `deadline_at`; if an external payer pays anyway, cancel and refund.
@@ -221,7 +229,9 @@ if tlc_expiry_at < required_hold_at:
 - Only settle if `now + settle buffer < tlc_expiry_at`.
 - Call `settle_invoice(payment_hash, preimage)`.
 - Confirm `Paid` before setting `RELEASED` or crediting the ledger.
-- If settlement fails because the TLC expired, reconcile to `REFUNDED`; never fake `Paid`.
+- If settlement fails because the TLC expired, never fake `Paid`. An expired TLC is not proof of an app refund; surface `ADMIN_ALERT` and reconcile the channel/payment evidence before changing the deal state.
+
+`settle_invoice` returns after storing the preimage and queuing `SettleReceivedHoldTlcSet`; the channel actor marks the invoice `Paid` later when it processes the TLC removal (`channel.rs`). An immediate `get_invoice` can therefore still read `Received`. `settleHoldInvoice()` verifies that the decrypted preimage hashes to the stored `payment_hash`, then polls `get_invoice` (20 attempts, 250 ms apart by default). It treats an already-`Paid` invoice as an idempotent success and returns `SETTLEMENT_PENDING` if `Paid` is not observed within the window; the caller must not record the release as confirmed in that case.
 
 ### 5.4 At the hold deadline
 
@@ -229,6 +239,8 @@ if tlc_expiry_at < required_hold_at:
 - Confirm `Cancelled` and payment `Failed`; then set `REFUNDED`.
 - **Do not wait for the invoice `expiry_time`.** It will not release a paid hold.
 - If `cancel_invoice` is rejected (version behavior), do not fake a refund: wait for the TLC to expire, reconcile the channel/payment, and surface an admin warning.
+
+`cancel_invoice` updates the invoice status to `Cancelled` synchronously in `network.rs`, then queues the held-TLC release. `cancelHoldInvoice()` treats an already-`Cancelled` invoice as an idempotent success and refuses to cancel a `Paid` invoice. A `Received` invoice with a stored preimage is also rejected by Fiber (`PaymentPreimageAlreadyExists`); that means settlement is already in progress, not that a refund succeeded.
 
 ### 5.5 Payment submission
 
@@ -249,6 +261,19 @@ if tlc_expiry_at < required_hold_at:
 | TLC expired while invoice still `Received` | `ADMIN_ALERT` in the current reconcile logic; verify channel/payment evidence before a manual refund |
 
 **Open question (not tested):** what `get_invoice` reports when a held TLC expires without an app call. The v0.10.1 source maps an expired `Open` invoice to `Expired`, but it does not apply that mapping to `Received`; the spike only waited for an unpaid invoice to expire. A multi-day wait for a held TLC to expire was not practical. The app must detect this from `list_channels` + `get_payment` and must not assume the invoice state flips automatically. Verify this before production; for the demo, always cancel before the TLC deadline so the path is not exercised.
+
+### 5.7 Implemented service module (unwired)
+
+`src/server/fiber/holdInvoice.ts` implements the lifecycle behind an injectable `FiberGateway`:
+
+| Function | Behavior |
+|---|---|
+| `createHoldInvoice` | Generates the SHA-256 preimage, encrypts it, and creates a `Fibt` hold invoice with the RUSD script when supplied. |
+| `settleHoldInvoice` | Settles only `Received` (or idempotent `Paid`), verifies the preimage commitment, and polls for `Paid`. |
+| `cancelHoldInvoice` | Cancels non-`Paid` invoices, treats `Cancelled` as idempotent, and confirms the returned `Cancelled` status. |
+| `inspectHoldInvoice` | Reads `get_invoice` plus `list_channels` and returns the matching pending TLC expiry. |
+
+`src/server/fiber/client.ts` exposes the typed RPC methods (`new_invoice`, `send_payment`, `get_payment`, `get_invoice`, `settle_invoice`, `cancel_invoice`, `list_channels`). `src/server/fiber/constants.ts` pins the final-delta bounds and `Fibt`. No route, worker, or Postgres write calls these modules yet.
 
 ---
 

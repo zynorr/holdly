@@ -20,6 +20,16 @@ const FIBER_TIMEOUT_MS: number = 10_000;
 
 const hash256Schema = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
 
+const scriptSchema = z
+  .object({
+    code_hash: hash256Schema,
+    hash_type: z.enum(['type', 'data', 'data1', 'data2']),
+    args: z.string().regex(/^0x[0-9a-fA-F]*$/),
+  })
+  .passthrough();
+
+export type FiberScript = z.infer<typeof scriptSchema>;
+
 const nodeInfoSchema = z
   .object({
     pubkey: z.string().min(1),
@@ -58,6 +68,15 @@ const getInvoiceResultSchema = z
   .passthrough();
 
 export type FiberInvoiceResult = z.infer<typeof getInvoiceResultSchema>;
+
+const newInvoiceResultSchema = z
+  .object({
+    invoice_address: z.string().min(1),
+    invoice: z.unknown(),
+  })
+  .passthrough();
+
+export type FiberNewInvoiceResult = z.infer<typeof newInvoiceResultSchema>;
 
 /**
  * Fiber v0.10.1 serializes u64/u128 JSON fields as `0x`-prefixed hex strings
@@ -98,7 +117,33 @@ const listChannelsResultSchema = z
 export type FiberPendingTlc = z.infer<typeof pendingTlcSchema>;
 export type FiberChannel = z.infer<typeof channelSchema>;
 
+const FIBER_PAYMENT_STATUSES = ['Created', 'Inflight', 'Success', 'Failed'] as const;
+export type FiberPaymentStatusWire = (typeof FIBER_PAYMENT_STATUSES)[number];
+const fiberPaymentStatusSchema = z.enum(FIBER_PAYMENT_STATUSES);
+
+const paymentResultSchema = z
+  .object({
+    payment_hash: hash256Schema,
+    payment_preimage: hash256Schema.nullable().optional(),
+    status: fiberPaymentStatusSchema,
+    created_at: uintHexSchema,
+    last_updated_at: uintHexSchema,
+    failed_error: z.string().nullable().optional(),
+    fee: uintHexSchema,
+  })
+  .passthrough();
+
+export type FiberPaymentResult = z.infer<typeof paymentResultSchema>;
+
 export type FiberHealth = { status: 'ok' | 'down' };
+
+/** Fiber's JSON types serialize u64/u128 quantities as `0x`-prefixed hex. */
+export function toHexQuantity(value: bigint): string {
+  if (value < 0n) {
+    throw new RangeError(`hex quantity must be non-negative, got ${value.toString()}`);
+  }
+  return `0x${value.toString(16)}`;
+}
 
 export async function getNodeInfo(): Promise<FiberNodeInfo> {
   return nodeInfoSchema.parse(await fiberRpc('node_info', []));
@@ -118,6 +163,67 @@ export async function getInvoice(paymentHash: string): Promise<FiberInvoiceResul
   return getInvoiceResultSchema.parse(result);
 }
 
+export interface NewInvoiceParams {
+  amount: bigint;
+  currency: 'Fibt' | 'Fibb' | 'Fibd';
+  description?: string;
+  paymentHash: string;
+  hashAlgorithm: 'sha256' | 'ckb_hash';
+  expirySeconds: number;
+  finalExpiryDeltaMs: bigint;
+  udtTypeScript?: FiberScript;
+}
+
+/**
+ * Creates a hold invoice when `paymentHash` is set and no preimage is sent.
+ * Fiber v0.10.1 accepts `amount`, `expiry`, and `final_expiry_delta` as
+ * `U128Hex`/`U64Hex`, so they must be hex strings on the wire.
+ */
+export async function newInvoice(params: NewInvoiceParams): Promise<FiberNewInvoiceResult> {
+  if (!Number.isSafeInteger(params.expirySeconds) || params.expirySeconds <= 0) {
+    throw new AppError('VALIDATION_ERROR', 'expirySeconds must be a positive integer', 400);
+  }
+
+  const result = await fiberRpc('new_invoice', [
+    {
+      amount: toHexQuantity(params.amount),
+      currency: params.currency,
+      description: params.description,
+      payment_hash: params.paymentHash,
+      hash_algorithm: params.hashAlgorithm,
+      expiry: toHexQuantity(BigInt(params.expirySeconds)),
+      final_expiry_delta: toHexQuantity(params.finalExpiryDeltaMs),
+      udt_type_script: params.udtTypeScript,
+    },
+  ]);
+  return newInvoiceResultSchema.parse(result);
+}
+
+export interface SendPaymentParams {
+  invoice: string;
+  tlcExpiryLimitMs?: bigint;
+}
+
+export async function sendPayment(params: SendPaymentParams): Promise<FiberPaymentResult> {
+  if (params.invoice.trim().length === 0) {
+    throw new AppError('VALIDATION_ERROR', 'invoice must not be empty', 400);
+  }
+
+  const result = await fiberRpc('send_payment', [
+    {
+      invoice: params.invoice,
+      tlc_expiry_limit:
+        params.tlcExpiryLimitMs !== undefined ? toHexQuantity(params.tlcExpiryLimitMs) : undefined,
+    },
+  ]);
+  return paymentResultSchema.parse(result);
+}
+
+export async function getPayment(paymentHash: string): Promise<FiberPaymentResult> {
+  const result = await fiberRpc('get_payment', [{ payment_hash: paymentHash }]);
+  return paymentResultSchema.parse(result);
+}
+
 export async function listChannels(): Promise<FiberChannel[]> {
   const result = await fiberRpc('list_channels', []);
   return listChannelsResultSchema.parse(result).channels;
@@ -132,11 +238,14 @@ export async function listChannels(): Promise<FiberChannel[]> {
  * latest expiry is returned. Callers must still check the TLC status before
  * treating the payment as final.
  */
-export async function findPendingTlcExpiryAt(paymentHash: string): Promise<Date | null> {
+export function findTlcExpiryAt(
+  channels: readonly FiberChannel[],
+  paymentHash: string,
+): Date | null {
   const normalized = paymentHash.toLowerCase();
   let latestExpiry: bigint | null = null;
 
-  for (const channel of await listChannels()) {
+  for (const channel of channels) {
     for (const tlc of channel.pending_tlcs) {
       if (tlc.payment_hash.toLowerCase() !== normalized) {
         continue;
@@ -152,6 +261,10 @@ export async function findPendingTlcExpiryAt(paymentHash: string): Promise<Date 
   }
   const expiryMs = Number(latestExpiry);
   return Number.isFinite(expiryMs) ? new Date(expiryMs) : null;
+}
+
+export async function findPendingTlcExpiryAt(paymentHash: string): Promise<Date | null> {
+  return findTlcExpiryAt(await listChannels(), paymentHash);
 }
 
 export async function settleInvoice(paymentHash: string, paymentPreimage: string): Promise<void> {

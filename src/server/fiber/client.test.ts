@@ -7,12 +7,20 @@ import {
   findPendingTlcExpiryAt,
   getInvoice,
   getNodeInfo,
+  getPayment,
+  newInvoice,
+  sendPayment,
   settleInvoice,
   toAppInvoiceState,
 } from './client';
 
 const HASH = `0x${'ab'.repeat(32)}`;
 const PREIMAGE = `0x${'cd'.repeat(32)}`;
+const RUSD_SCRIPT = {
+  code_hash: '0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a',
+  hash_type: 'type' as const,
+  args: '0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b',
+};
 
 function jsonResponse(body: unknown, init: { ok?: boolean; status?: number } = {}) {
   return {
@@ -217,5 +225,90 @@ describe('Fiber JSON-RPC client', () => {
     expect(toAppInvoiceState('Paid')).toBe('PAID');
     expect(toAppInvoiceState('Cancelled')).toBe('CANCELLED');
     expect(toAppInvoiceState('Expired')).toBe('EXPIRED');
+  });
+
+  it('creates a hold invoice with hex quantities and the RUSD type script', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse(rpcResult({ invoice_address: 'fibt1...', invoice: {} })));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await newInvoice({
+      amount: 100_000_000n,
+      currency: 'Fibt',
+      description: 'Holdly RUSD spike',
+      paymentHash: HASH,
+      hashAlgorithm: 'sha256',
+      expirySeconds: 600,
+      finalExpiryDeltaMs: 604_800_000n,
+      udtTypeScript: RUSD_SCRIPT,
+    });
+
+    expect(result.invoice_address).toBe('fibt1...');
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body.method).toBe('new_invoice');
+    expect(body.params).toEqual([
+      {
+        amount: '0x5f5e100',
+        currency: 'Fibt',
+        description: 'Holdly RUSD spike',
+        payment_hash: HASH,
+        hash_algorithm: 'sha256',
+        expiry: '0x258',
+        final_expiry_delta: '0x240c8400',
+        udt_type_script: RUSD_SCRIPT,
+      },
+    ]);
+  });
+
+  it('sends a payment with a hex tlc_expiry_limit and parses Inflight', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        rpcResult({
+          payment_hash: HASH,
+          payment_preimage: null,
+          status: 'Inflight',
+          created_at: '0x1',
+          last_updated_at: '0x2',
+          failed_error: null,
+          fee: '0x0',
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await sendPayment({ invoice: 'fibt1...', tlcExpiryLimitMs: 691_200_000n });
+
+    expect(result.status).toBe('Inflight');
+    expect(result.fee).toBe(0n);
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body.method).toBe('send_payment');
+    expect(body.params).toEqual([{ invoice: 'fibt1...', tlc_expiry_limit: '0x2932e000' }]);
+  });
+
+  it('gets a payment by hash and parses the Success result', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        rpcResult({
+          payment_hash: HASH,
+          payment_preimage: PREIMAGE,
+          status: 'Success',
+          created_at: '0x1',
+          last_updated_at: '0x2',
+          failed_error: null,
+          fee: '0x5f5e100',
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getPayment(HASH);
+
+    expect(result.status).toBe('Success');
+    expect(result.payment_preimage).toBe(PREIMAGE);
+    expect(result.fee).toBe(100_000_000n);
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body.method).toBe('get_payment');
+    expect(body.params).toEqual([{ payment_hash: HASH }]);
   });
 });

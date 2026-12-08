@@ -257,7 +257,7 @@ There is no `POST /api/deals`, so a fresh database has no deals and the route re
 ### Backup and retention
 
 - Enable automated backups and point-in-time recovery if the database contains anything you care about.
-- The schema includes `LedgerEntry`, `AuditEvent`, `Preimage`, and `IdempotencyKey` models, but no code writes them yet. Do not treat the presence of the tables as evidence that the accounting or audit trail is implemented.
+- The schema includes `LedgerEntry`, `AuditEvent`, `Preimage`, and `IdempotencyKey` models, but no code writes them yet. The new preimage service returns ciphertext to its caller and does not touch the `Preimage` table. Do not treat the presence of the tables as evidence that the accounting or audit trail is implemented.
 
 ---
 
@@ -274,13 +274,14 @@ There is no `POST /api/deals`, so a fresh database has no deals and the route re
 
 ### What the app does
 
-Only `node_info` for `/api/health`. The app does **not** create, pay, settle, cancel, or poll invoices. There is no preimage generation, encryption, storage, or retrieval.
+Only `node_info` for `/api/health`. No HTTP route or worker creates, pays, settles, cancels, or polls invoices. `src/server/fiber/holdInvoice.ts` implements create/settle/cancel/inspect as an unwired service module; `src/server/fiber/preimage.ts` implements preimage generation and AES-256-GCM encryption. Neither is connected to a route, worker, or database write.
 
 ### Deployment rules
 
 - Bind Fiber RPC to a private interface. Never expose it through the public reverse proxy.
 - Use separate merchant/escrow and creator nodes in production; the demo shares the merchant node.
-- Generate the preimage in the app, encrypt it at rest, and never log it or return it to the browser. This code does not exist yet.
+- Generate the preimage in the app, encrypt it at rest, and never log it or return it to the browser. The generation/encryption service exists; persistence and access control do not.
+- `settle_invoice` stores the preimage and queues the TLC settlement. Poll `get_invoice` until `Paid` before recording a release; do not treat the RPC's immediate return as proof of settlement.
 - Store every `payment_hash`; Fiber `v0.10.1` has no `list_invoices` RPC.
 - After `Received`, do not rely on invoice expiry. Call `cancel_invoice` at the hold deadline. The app’s worker for this is not built.
 - Keep testnet keys and RPC passwords out of the repository. The spike’s keys live under gitignored `scripts/fiber-spike/node-*/`.
@@ -426,12 +427,12 @@ These are the blockers between this repository and a production-shaped deploymen
 
 1. **No public deployment** or demo video.
 2. **No UI → API wiring**; the SPA uses mock fixtures.
-3. **No API → Fiber wiring**; only `node_info` is called.
+3. **No API → Fiber route or worker**; the hold-invoice service module exists, but only `node_info` is called by the running API.
 4. **RUSD leg unproven**; later faucet claims fail verification, and the buyer node has 0 RUSD.
 5. **RUSD decimals confirmed on-chain**: the 2026-11-05 faucet output encodes 20 RUSD as `2,000,000,000` base units (8 decimals). Re-verify if the asset or network changes.
 6. **No migrations directory**; create and commit the initial migration before a durable deployment.
 7. **No auth, rate limits, idempotency, CORS, or audit middleware.**
-8. **No preimage encryption or storage.**
+8. **Preimage encryption exists, but there is no storage, retrieval, or route wiring.**
 9. **No production server build**; the API runs through `tsx`.
 10. **No CI/CD, metrics, or alerts.**
 

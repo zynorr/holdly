@@ -7,6 +7,7 @@ export type ErrorCode =
   | 'IDEMPOTENCY_CONFLICT'
   | 'RATE_LIMITED'
   | 'FIBER_UNAVAILABLE'
+  | 'SETTLEMENT_PENDING'
   | 'INTERNAL';
 
 export class AppError extends Error {
