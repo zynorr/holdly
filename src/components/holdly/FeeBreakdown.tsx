@@ -99,9 +99,15 @@ export function FeeBreakdown({
     );
   }
 
+  const creatorNetCents = includeCashout
+    ? fees.creatorNetAfterCashoutCents
+    : fees.creatorNetAfterEscrowCents;
+  const combinedFeesCents = includeCashout
+    ? fees.totalFeesWithCashoutCents
+    : fees.totalFeesKeepRusdCents;
   const creatorSharePercent =
     fees.buyerTotalDueCents > 0
-      ? Math.round((fees.creatorNetAfterCashoutCents / fees.buyerTotalDueCents) * 1000) / 10
+      ? Math.round((creatorNetCents / fees.buyerTotalDueCents) * 1000) / 10
       : 0;
   const feesSharePercent = Math.max(0, Math.round((100 - creatorSharePercent) * 10) / 10);
 
@@ -111,10 +117,10 @@ export function FeeBreakdown({
         <div className="pb-2 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#535353]">
             <span>
-              Creator receives <Money amountUsdCents={fees.creatorNetAfterCashoutCents} className="inline font-semibold text-[#111111]" /> net
+              Creator receives <Money amountUsdCents={creatorNetCents} className="inline font-semibold text-[#111111]" /> net
             </span>
             <span className="font-mono-tabular">
-              Combined fees <Money amountUsdCents={fees.totalFeesWithCashoutCents} className="inline font-medium text-[#111111]" /> ({fees.cashoutAllInPercent} of gross)
+              Combined fees <Money amountUsdCents={combinedFeesCents} className="inline font-medium text-[#111111]" /> ({feesSharePercent}% of checkout total)
             </span>
           </div>
           <div
@@ -145,9 +151,14 @@ export function FeeBreakdown({
             −<Money amountUsdCents={fees.creatorEscrowFeeCents} className="inline" />
           </span>
         </LedgerLine>
-        <LedgerLine label={`Creator receives in RUSD (${fees.keepRusdAllInPercent} all-in)`} strong>
+        <LedgerLine label="Creator receives in RUSD" strong>
           <Money amountUsdCents={fees.creatorNetAfterEscrowCents} className="font-semibold text-[#059669]" />
         </LedgerLine>
+        <div className="pt-1">
+          <LedgerLine label={`Combined fees (client + escrow, ${fees.keepRusdAllInPercent} of gross)`}>
+            <Money amountUsdCents={fees.totalFeesKeepRusdCents} className="text-xs font-medium text-[#111111]" />
+          </LedgerLine>
+        </div>
       </div>
 
       {includeCashout ? (
@@ -157,11 +168,11 @@ export function FeeBreakdown({
               −<Money amountUsdCents={fees.creatorCashoutFeeCents} className="inline" />
             </span>
           </LedgerLine>
-          <LedgerLine label={`Creator receives after cash-out (${fees.cashoutAllInPercent} all-in)`} strong>
+          <LedgerLine label="Creator receives after cash-out" strong>
             <Money amountUsdCents={fees.creatorNetAfterCashoutCents} className="font-semibold text-[#111111]" />
           </LedgerLine>
           <div className="pt-1">
-            <LedgerLine label="Combined fees (client + escrow + cash-out)">
+            <LedgerLine label={`Combined fees (client + escrow + cash-out, ${fees.cashoutAllInPercent} of gross)`}>
               <Money amountUsdCents={fees.totalFeesWithCashoutCents} className="text-xs font-medium text-[#111111]" />
             </LedgerLine>
           </div>

@@ -45,7 +45,7 @@ describe('fee engine', () => {
     expect(formatRusdFromBaseUnits('2000000000')).toBe('20.00 RUSD');
   });
 
-  it('derives the all-in fee labels from basis points', () => {
+  it('derives the total fee rates from basis points', () => {
     const fees = calculateDealFees(75_000);
     expect(fees.keepRusdAllInPercent).toBe('7.5%');
     expect(fees.cashoutAllInPercent).toBe('9.5%');

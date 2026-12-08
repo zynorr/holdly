@@ -269,7 +269,7 @@ export function ClientStatusPage() {
                 <div>
                   <CardTitle>Refund preview — full checkout amount returned to client</CardTitle>
                   <CardDescription>
-                    {deal.closedReason ?? 'Delivery deadline elapsed; the hold was cancelled and the full checkout amount returned (demo).'}
+                    {deal.closedReason ?? 'Hold deadline elapsed without release; the hold was cancelled and the full checkout amount returned (demo).'}
                   </CardDescription>
                 </div>
               </div>

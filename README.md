@@ -2,7 +2,7 @@
 
 **Escrow links for cross-border creative work. Held until delivered.**
 
-Holdly is a testnet prototype for small cross-border creative projects. A creator turns a deal into a shareable escrow link. In the intended flow, the buyer pays into a Fiber hold invoice, the creator delivers, and the merchant node either settles the payment on approval or cancels it to refund the buyer at the deadline.
+Holdly is a testnet prototype for small cross-border creative projects. A creator turns a deal into a shareable escrow link. In the intended flow, the buyer pays a Fiber hold invoice, the payment is locked as a pending TLC, the creator delivers, and the merchant node either settles the payment on approval or cancels it to refund the buyer at the hold deadline.
 
 > **Project status: testnet prototype.** The React UI is an interactive demo backed by mock fixtures. The Fiber hold-invoice lifecycle has been run manually on CKB testnet. The RUSD leg is not proven, and the UI is not connected to the API or to Fiber. Card, KYC, M-Pesa, and dispute flows are simulated. Demand has not been validated. No real money moves.
 
@@ -26,11 +26,11 @@ The intended lifecycle is:
 
 1. The creator drafts a deal and shares the link.
 2. The buyer completes checkout.
-3. Funds are held against a Fiber hold invoice.
+3. The buyer's payment is locked as a pending TLC in the Fiber payment channel.
 4. The creator delivers.
 5. The buyer has 48 hours to approve or dispute.
 6. On approval, the merchant settles the hold and the creator is paid in RUSD.
-7. If the deadline passes without delivery, the hold is cancelled and the buyer's full checkout amount is returned.
+7. If the hold deadline passes without release, the hold is cancelled and the buyer's full checkout amount is returned.
 
 The current repository demonstrates the UI, the fee and state logic, and a manual Fiber spike. It does not execute this lifecycle end to end.
 
@@ -48,15 +48,15 @@ Fiber provides the conditional-payment primitive this prototype is built around:
 - The buyer pays; the payment becomes a held TLC and the invoice becomes `Received`.
 - The merchant holds the preimage, which is the only secret that can settle the payment.
 - The merchant can settle on approval or cancel to release the funds.
-- The invoice's payment expiry is not the hold deadline. After `Received`, the app must call `cancel_invoice` at the business deadline. This behavior was observed in the spike.
+- The invoice's payment expiry is not the hold deadline. After `Received`, the app must call `cancel_invoice` at the hold deadline. This behavior was observed in the spike.
 
 That gives the app a payment state it can act on. It is not a promise stored only in a database. The current repository proves the CKB hold-invoice lifecycle in a manual testnet spike; it does not yet call Fiber from the application.
 
 ### What is different
 
 - **Link-first, not marketplace-first.** The creator brings the client; Holdly supplies the trust rail.
-- **Transparent fee model.** 4.5% buyer fee + 3% creator escrow fee + 2% cash-out fee = 9.5% all-in, or 7.5% if the creator keeps RUSD.
-- **Deadline-bound refund path.** The intended flow returns the buyer's full checkout amount, including the 4.5% client fee, if delivery never happens.
+- **Transparent fee model.** 4.5% buyer fee + 3% creator escrow fee + 2% cash-out fee. Total fees are 7.5% of the gross project amount if the creator keeps RUSD, or 9.5% with cash-out.
+- **Deadline-bound refund path.** The intended flow returns the buyer's full checkout amount, including the 4.5% client fee, if the hold deadline passes without release.
 - **No client node or wallet UX in the target product.** The buyer should see a checkout, not channel management. This is a design goal; the current UI is a mock checkout.
 
 ---
@@ -84,10 +84,10 @@ That gives the app a payment state it can act on. It is not a promise stored onl
 
 | Module | What it does | Tests |
 |---|---|---|
-| [`src/features/deals/money.ts`](src/features/deals/money.ts) | Integer-cent fee math, USD/RUSD base-unit conversion, USD input parsing, deal validation. | 5 tests in [`money.test.ts`](src/features/deals/money.test.ts) |
-| [`src/server/deals/stateMachine.ts`](src/server/deals/stateMachine.ts) | Allowed deal transitions, actors, guards, and invalid-transition errors. | 12 tests in [`stateMachine.test.ts`](src/server/deals/stateMachine.test.ts) |
-| [`src/server/deals/holdPolicy.ts`](src/server/deals/holdPolicy.ts) | 48-hour review window, 7-day final expiry delta, 1-hour buffer, and hold-deadline calculation. | 4 tests in [`holdPolicy.test.ts`](src/server/deals/holdPolicy.test.ts) |
-| [`src/server/deals/reconcile.ts`](src/server/deals/reconcile.ts) | Maps Fiber invoice observations to app actions: lock, expire, release, refund, or admin alert. | 9 tests in [`reconcile.test.ts`](src/server/deals/reconcile.test.ts) |
+| [`src/features/deals/money.ts`](src/features/deals/money.ts) | Integer-cent fee math, USD/RUSD base-unit conversion, USD input parsing, deal validation. | 7 tests in [`money.test.ts`](src/features/deals/money.test.ts) |
+| [`src/server/deals/stateMachine.ts`](src/server/deals/stateMachine.ts) | Allowed deal transitions, actors, guards, and invalid-transition errors. | 17 tests in [`stateMachine.test.ts`](src/server/deals/stateMachine.test.ts) |
+| [`src/server/deals/holdPolicy.ts`](src/server/deals/holdPolicy.ts) | 48-hour review window, 7-day final expiry delta, 1-hour buffer, and hold-deadline calculation. | 7 tests in [`holdPolicy.test.ts`](src/server/deals/holdPolicy.test.ts) |
+| [`src/server/deals/reconcile.ts`](src/server/deals/reconcile.ts) | Maps Fiber invoice observations to app actions: lock, expire, release, refund, or admin alert. | 18 tests in [`reconcile.test.ts`](src/server/deals/reconcile.test.ts) |
 
 ### Backend scaffold
 
@@ -198,7 +198,7 @@ Creator delivers ──► buyer review window (48h)
         │
         ├── approve ──► settle_invoice(preimage) ──► Paid ──► RELEASED
         │
-        ├── deadline ──► cancel_invoice ──► Cancelled ──► REFUNDED
+        ├── hold deadline ──► cancel_invoice ──► Cancelled ──► REFUNDED
         │
         └── dispute ──► admin review ──► settle or cancel
 ```
@@ -251,14 +251,14 @@ All fees apply to the gross project amount. At $750:
 
 | Line | Amount |
 |---|---:|
-| Buyer pays | $783.75 |
+| Buyer total due | $783.75 |
 | Buyer fee (4.5%) | $33.75 |
 | Creator escrow fee (3.0%) | $22.50 |
 | Creator net after escrow | $727.50 |
 | Mock M-Pesa cash-out fee (2.0%) | $15.00 |
 | Creator net after cash-out | $712.50 |
-| All-in cost with cash-out | $71.25 (9.5%) |
-| All-in cost keeping RUSD | $56.25 (7.5%) |
+| Total fees with cash-out | $71.25 (9.5% of gross) |
+| Total fees keeping RUSD | $56.25 (7.5% of gross) |
 
 On a refund, the intended ledger reverses the creator payable and platform fee and returns the buyer's full checkout amount. The `REFUNDED` fixture shows `$940.50` returned on a `$900.00` deal.
 
@@ -278,7 +278,7 @@ The fee model is implemented in the UI and unit tests. No real payment is proces
 | Database | PostgreSQL + Prisma 6 | Schema and deal lookup; no migrations committed |
 | Blockchain | CKB testnet (`Fibt`), Fiber `v0.10.1` | Hold invoices and TLC lifecycle in the manual spike |
 | Asset | RUSD testnet UDT | Intended settlement asset; 8 decimals, **leg not proven** |
-| Testing | Vitest 5, `tsc --noEmit` | 58 unit tests and type checking |
+| Testing | Vitest 5, `tsc --noEmit` | 60 unit tests and type checking |
 | Browser checks | Headless Chrome/Edge via CDP | 39 responsiveness checks at 375/768/1440 |
 | Tooling | `tsx`, npm | API execution and dependency management |
 
@@ -475,7 +475,7 @@ The escrow primitive is a **Fiber hold invoice**:
 | 7-day hold | Passed; about 172h TLC observed |
 | RUSD channel + UDT invoice lifecycle | **Not proven** |
 
-The RUSD leg is blocked by the public faucet: the buyer node has 0 RUSD, and the faucet's only RUSD input fails verification (`-302`, `Inputs[0].Type`, error 26). A possible workaround, not yet executed, is to claim 0.1 tccBTC, mint RUSD on Stable++, and send 20 RUSD to the buyer address. Details and the exact outpoint are in [`docs/fiber.md`](docs/fiber.md) §6.
+The RUSD leg is blocked: the buyer node has 0 RUSD. A 2026-11-05 faucet claim sent 20 RUSD to a browser-wallet lock, not the buyer node, and later claims fail on the faucet's input (`-302`, `Inputs[0].Type`, error 26). A possible workaround, not yet executed, is to claim 0.1 tccBTC, mint RUSD on Stable++, and send 20 RUSD to the buyer address. Details and the verified transaction are in [`docs/fiber.md`](docs/fiber.md) §6.
 
 ### Testnet evidence
 
@@ -489,7 +489,7 @@ The buyer and merchant testnet addresses, Fiber pubkeys, channel outpoint, payme
 
 ### RUSD decimals
 
-Testnet RUSD is an 8-decimal UDT: `1 RUSD = 100,000,000` base units (`RUSD_DECIMALS = 8`), and the `1 RUSD = 1 USD` demo conversion gives `1 USD cent = 1,000,000` base units. The repository does not include an independent on-chain decimals read; the value comes from Fiber's stablecoin documentation and the pinned testnet configuration. Keep the RUSD settlement leg marked **pending** until the UDT invoice lifecycle passes.
+Testnet RUSD is an 8-decimal UDT: `1 RUSD = 100,000,000` base units (`RUSD_DECIMALS = 8`), and the `1 RUSD = 1 USD` demo conversion gives `1 USD cent = 1,000,000` base units. The 2026-11-05 faucet output independently confirms this on-chain: its 20 RUSD cell contains `2,000,000,000` base units. Keep the RUSD settlement leg marked **pending** until the UDT invoice lifecycle passes.
 
 ---
 
@@ -542,10 +542,10 @@ node scripts/ui-sweep.mjs http://localhost:3003
 | `src/server/deals/stateMachine.test.ts` | 17 | Allowed/blocked transitions, actor guards, TLC-expiry guards, refund-on-short-hold, terminal states, invalid transitions |
 | `src/server/deals/holdPolicy.test.ts` | 7 | Required hold, deadline vs TLC expiry, buffer, review window, 7-day delta, missing TLC |
 | `src/server/deals/reconcile.test.ts` | 18 | Lock, expire, release, refund, short-hold refund, expired-TLC precedence, admin alert, terminal-state safety |
-| `src/server/fiber/client.test.ts` | 9 | Array RPC params, wire status mapping, TLC-expiry parsing, typed settle/cancel |
-| **Total** | **58** | |
+| `src/server/fiber/client.test.ts` | 11 | Array RPC params, wire status mapping, hex/numeric TLC-expiry parsing, malformed-hex rejection, typed settle/cancel |
+| **Total** | **60** | |
 
-With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 58 passing tests.
+With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 60 passing tests.
 
 ### UI sweep
 

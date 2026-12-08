@@ -117,9 +117,9 @@ export function PublicDealPage() {
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="font-semibold text-[#111111]">Refund path if the deadline is missed</p>
+                  <p className="font-semibold text-[#111111]">Refund path if the hold deadline passes</p>
                   <p className="text-[13px] text-[#535353] mt-0.5 leading-relaxed">
-                    If the delivery deadline passes without handoff, the refund path starts and the
+                    If the hold deadline passes without release, the refund path starts and the
                     full checkout amount returns to you (demo).
                   </p>
                 </div>

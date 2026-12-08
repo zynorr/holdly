@@ -59,14 +59,24 @@ const getInvoiceResultSchema = z
 
 export type FiberInvoiceResult = z.infer<typeof getInvoiceResultSchema>;
 
+/**
+ * Fiber v0.10.1 serializes u64/u128 JSON fields as `0x`-prefixed hex strings
+ * (`U64Hex` / `U128Hex` in `fiber-json-types`), not as JSON numbers. Accept
+ * both shapes for fixture compatibility, and normalize to bigint so u128
+ * values above `Number.MAX_SAFE_INTEGER` do not lose precision.
+ */
+const uintHexSchema = z
+  .union([z.string().regex(/^0x[0-9a-fA-F]+$/), z.number().int().nonnegative()])
+  .transform((value) => BigInt(value));
+
 const pendingTlcSchema = z
   .object({
-    id: z.number().int().nonnegative(),
-    // u128 may arrive as a JSON number or a string; the app does not use it here.
-    amount: z.union([z.number(), z.string()]),
+    id: uintHexSchema,
+    // u128 base units; the app does not use it here.
+    amount: uintHexSchema,
     payment_hash: hash256Schema,
     // Unix milliseconds. docs/fiber.md §4.5 observed ~172h remaining for a 7-day hold.
-    expiry: z.number().int().nonnegative(),
+    expiry: uintHexSchema,
     status: z.unknown().optional(),
   })
   .passthrough();
@@ -123,7 +133,7 @@ export async function listChannels(): Promise<FiberChannel[]> {
  */
 export async function findPendingTlcExpiryAt(paymentHash: string): Promise<Date | null> {
   const normalized = paymentHash.toLowerCase();
-  let latestExpiry: number | null = null;
+  let latestExpiry: bigint | null = null;
 
   for (const channel of await listChannels()) {
     for (const tlc of channel.pending_tlcs) {
@@ -136,7 +146,11 @@ export async function findPendingTlcExpiryAt(paymentHash: string): Promise<Date 
     }
   }
 
-  return latestExpiry === null ? null : new Date(latestExpiry);
+  if (latestExpiry === null) {
+    return null;
+  }
+  const expiryMs = Number(latestExpiry);
+  return Number.isFinite(expiryMs) ? new Date(expiryMs) : null;
 }
 
 export async function settleInvoice(paymentHash: string, paymentPreimage: string): Promise<void> {

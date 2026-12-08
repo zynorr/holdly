@@ -282,13 +282,13 @@ Only `node_info` for `/api/health`. The app does **not** create, pay, settle, ca
 - Use separate merchant/escrow and creator nodes in production; the demo shares the merchant node.
 - Generate the preimage in the app, encrypt it at rest, and never log it or return it to the browser. This code does not exist yet.
 - Store every `payment_hash`; Fiber `v0.10.1` has no `list_invoices` RPC.
-- After `Received`, do not rely on invoice expiry. Call `cancel_invoice` at the business deadline. The app’s worker for this is not built.
+- After `Received`, do not rely on invoice expiry. Call `cancel_invoice` at the hold deadline. The app’s worker for this is not built.
 - Keep testnet keys and RPC passwords out of the repository. The spike’s keys live under gitignored `scripts/fiber-spike/node-*/`.
 - Fund channel liquidity for the largest expected deal plus fees, and monitor `list_channels` for pending TLCs.
 
 ### RUSD blocker
 
-The buyer node has **0 RUSD**, and the public faucet’s only RUSD input fails verification (`-302`, `Inputs[0].Type`, error 26). The workaround is to claim 0.1 tccBTC, mint RUSD on Stable++, and send 20 RUSD to the buyer address. See [`fiber.md`](fiber.md) §6 for the exact outpoint and commands.
+The buyer node has **0 RUSD**. A 2026-11-05 faucet claim sent 20 RUSD to a browser-wallet lock, not the buyer node, and later claims fail on the faucet's input (`-302`, `Inputs[0].Type`, error 26). The workaround is to claim 0.1 tccBTC, mint RUSD on Stable++, and send 20 RUSD to the buyer address. See [`fiber.md`](fiber.md) §6 for the verified transaction and commands.
 
 Until that is resolved, the deployment is CKB-only for the proven leg. Do not claim RUSD settlement works.
 
@@ -347,11 +347,11 @@ This is a prototype. The checklist is what must be true **before** handling real
 - [ ] RPC is bound to a private interface and authenticated.
 - [ ] The merchant/escrow node is separate from the creator node.
 - [ ] Channel liquidity and TLC expiry are monitored.
-- [ ] The app cancels at the business deadline; it does not rely on invoice expiry after `Received`.
+- [ ] The app cancels at the hold deadline; it does not rely on invoice expiry after `Received`.
 - [ ] Hold invoices set `hash_algorithm: "sha256"` to match the app’s SHA-256 preimage commitment.
 - [ ] `required_hold_at` is enforced, and a missing, short, or already-expired TLC raises the correct alert/refund path.
 - [ ] The RUSD UDT lifecycle is proven before it is advertised.
-- [ ] The on-chain RUSD decimals are verified before any base-unit value is treated as production-correct. The app currently uses the documented 8 decimals (`RUSD_DECIMALS = 8`), but that value has not been independently read on-chain.
+- [ ] The on-chain RUSD decimals are re-verified against the deployed asset. The app uses 8 decimals (`RUSD_DECIMALS = 8`), confirmed by the 2026-11-05 faucet output (`20 RUSD = 2,000,000,000` base units); re-verify if the asset or network changes.
 
 ### Operations
 
@@ -427,8 +427,8 @@ These are the blockers between this repository and a production-shaped deploymen
 1. **No public deployment** or demo video.
 2. **No UI → API wiring**; the SPA uses mock fixtures.
 3. **No API → Fiber wiring**; only `node_info` is called.
-4. **RUSD leg unproven**; the faucet is broken and the buyer node has 0 RUSD.
-5. **RUSD decimals not independently verified**: the app uses the documented 8 decimals from the pinned testnet configuration and official guide. Read the on-chain value before treating base-unit amounts as production-correct.
+4. **RUSD leg unproven**; later faucet claims fail verification, and the buyer node has 0 RUSD.
+5. **RUSD decimals confirmed on-chain**: the 2026-11-05 faucet output encodes 20 RUSD as `2,000,000,000` base units (8 decimals). Re-verify if the asset or network changes.
 6. **No migrations directory**; create and commit the initial migration before a durable deployment.
 7. **No auth, rate limits, idempotency, CORS, or audit middleware.**
 8. **No preimage encryption or storage.**

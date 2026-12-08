@@ -25,7 +25,7 @@ export function CustodyStepper({ state, className }: CustodyStepperProps) {
       state === 'DISPUTED'
         ? {
             icon: AlertTriangle,
-            title: 'Dispute pause active — funds remain held',
+            title: 'Dispute pause active — pending TLC remains locked',
             detail: 'Release and refund actions are paused while the dispute is reviewed.',
             tone: 'bg-[#FEF2F2] border-[#DC2626]/40 text-[#B91C1C]',
           }

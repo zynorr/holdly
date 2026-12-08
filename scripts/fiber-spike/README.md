@@ -22,9 +22,9 @@ The CKB lifecycle passed; the RUSD leg is still open. Results are recorded in `d
 - Unpaid 10-second invoice → `Expired` after 12 seconds.
 - 7-day `final_expiry_delta` → held TLC with ~172 hours remaining; cancel still refunded.
 
-**Critical finding:** a **paid** hold invoice does **not** auto-expire at its invoice `expiry_time`. A 30-second invoice was still `Received` at 35 seconds and had to be cancelled manually. The app must call `cancel_invoice` at the business deadline. See `docs/fiber.md` §5.
+**Critical finding:** a **paid** hold invoice does **not** auto-expire at its invoice `expiry_time`. A 30-second invoice was still `Received` at 35 seconds and had to be cancelled manually. The app must call `cancel_invoice` at the hold deadline. See `docs/fiber.md` §5.
 
-**RUSD leg: blocked by the faucet.** The public RUSD faucet builds the claim in-browser with its own key, and its only RUSD input fails verification (`-302`, `Inputs[0].Type`, error 26). The failure is faucet-side, not the recipient wallet; retrying will not help. See `docs/fiber.md` §6 for the outpoint and workarounds. The buyer node still needs 20+ RUSD before the UDT lifecycle can be repeated.
+**RUSD leg: pending.** The buyer node has 0 RUSD. A 2026-11-05 faucet claim sent 20 RUSD to a browser-wallet lock, not the buyer node; later claims fail on the faucet's input (`-302`, `Inputs[0].Type`, error 26). See `docs/fiber.md` §6 for the verified transaction and workarounds. The buyer node still needs 20+ RUSD before the UDT lifecycle can be repeated.
 
 ## Pinned versions
 
@@ -74,8 +74,8 @@ Ports:
 
 1. Fund **both** testnet addresses with CKB: <https://faucet.nervos.org>
    - At least 500 CKB each; 1,000 CKB each is safer for the 181 CKB V2 reserve and fees.
-2. Claim testnet RUSD to the **buyer** address: <https://testnet0815.stablepp.xyz/faucet>
-   - Use a testnet wallet such as JoyID Testnet, then transfer RUSD to the buyer node address.
+2. Claim testnet RUSD with a browser wallet: <https://testnet0815.stablepp.xyz/faucet>
+   - Use a testnet wallet such as JoyID Testnet. The faucet pays the connected wallet, so transfer RUSD to the buyer node address afterward.
    - 20 RUSD is the minimum used by the public testnet nodes; claim a small buffer.
    - The node config already whitelists RUSD (`code_hash 0x1142755a…`, `hash_type type`, `args 0x878fcc6f…`; `auto_accept_amount 2000000000` = 20 RUSD).
 3. Verify the transfer arrived:
@@ -106,7 +106,7 @@ Wait for both nodes to report RPC readiness, then:
 
 ## Next step
 
-1. Get 20+ RUSD despite the broken faucet:
+1. Get 20+ RUSD despite the faucet failures:
    - **Self-serve:** claim 0.1 tccBTC from the same faucet (that leg works), deposit it as collateral in Stable++, mint the 100 RUSD minimum, then send 20 RUSD to the buyer node address.
    - **Or** ask Stable++ maintainers to fix the faucet or send 20 RUSD to the buyer address.
    - **Or** retry the CKB/RUSD pool on UTXOSwap later; it was returning Cloudflare 526 on 2026-12-03.

@@ -222,7 +222,7 @@ export function LandingPage() {
                   {formatUsdFromCents(exampleFees.creatorNetAfterEscrowCents)}
                 </p>
                 <p className="text-[13px] text-[#535353] leading-snug">
-                  {keepRusdAllInPercent} all-in · {formatBpsPercent(BUYER_FEE_BPS)} client +{' '}
+                  Total fees {keepRusdAllInPercent} of gross · {formatBpsPercent(BUYER_FEE_BPS)} client +{' '}
                   {formatBpsPercent(CREATOR_ESCROW_FEE_BPS)} escrow
                 </p>
               </div>
@@ -236,8 +236,8 @@ export function LandingPage() {
                   {formatUsdFromCents(exampleFees.creatorNetAfterCashoutCents)}
                 </p>
                 <p className="text-[13px] text-[#535353] leading-snug">
-                  {cashoutAllInPercent} all-in · adds {formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)}{' '}
-                  cash-out fee
+                  Total fees {cashoutAllInPercent} of gross · adds{' '}
+                  {formatBpsPercent(CREATOR_CASHOUT_FEE_BPS)} cash-out fee
                 </p>
               </div>
             </div>
@@ -264,7 +264,7 @@ export function LandingPage() {
                   </h3>
                 </div>
                 <span className="font-mono-tabular text-xs border border-white/25 text-[#F5F5F5] px-2.5 py-1 rounded-[2px] whitespace-nowrap">
-                  {keepRusdAllInPercent} RUSD · {cashoutAllInPercent} M-Pesa
+                  Fees {keepRusdAllInPercent} / {cashoutAllInPercent} of gross
                 </span>
               </div>
               <div className="p-6">
@@ -314,8 +314,8 @@ export function LandingPage() {
                 Hold before work starts
               </p>
               <p className="text-sm text-[#535353] leading-relaxed">
-                The client's payment is held before the delivery clock starts. Funds stay in the
-                Fiber hold invoice, not with Holdly.
+                The client's payment is locked as a pending TLC in the Fiber payment channel before
+                the delivery clock starts, not held by Holdly.
               </p>
             </div>
             <div className="py-6 md:px-6 space-y-2">
@@ -335,8 +335,8 @@ export function LandingPage() {
                 Dispute and refund paths
               </p>
               <p className="text-sm text-[#535353] leading-relaxed">
-                If the delivery deadline passes without handoff, the hold is cancelled and the
-                full checkout amount is returned. Disputes pause release until resolved.
+                If the hold deadline passes without release, the hold is cancelled and the full
+                checkout amount is returned. Disputes pause release until resolved.
               </p>
             </div>
           </div>

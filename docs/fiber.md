@@ -1,6 +1,6 @@
 # Fiber integration notes
 
-> **Status:** CKB lifecycle **passed** on 2026-12-03. RUSD leg **pending** — the buyer node has no RUSD, and the public faucet's only RUSD input fails verification. The faucet also requires a connected browser wallet, so the claim cannot be completed headlessly.
+> **Status:** CKB lifecycle **passed** on 2026-12-03. RUSD leg **pending** — the buyer node has 0 RUSD. A 2026-11-05 faucet claim succeeded, but its 20 RUSD output is locked to a browser-wallet script, not the buyer node; the faucet's change output was later spent. Later claims fail verification on the faucet's input. The faucet also requires a connected browser wallet, so a claim cannot be sent directly to the buyer node headlessly.
 >
 > **Scope:** throwaway testnet spike. No app code, no real funds. The scripts live in `scripts/fiber-spike/`.
 
@@ -137,7 +137,7 @@ This is the settlement flow the app is intended to perform. The current UI only 
 
 This is the critical finding: **the invoice's `expiry_time` did not release the paid hold.** At 35 seconds, five seconds after the 30-second invoice expiry, the invoice was still `Received` and the buyer's payment was still `Inflight`. Only `cancel_invoice` released it.
 
-Note: the v0.10.1 RPC reference says only `Open` invoices can be cancelled, but this spike observed `cancel_invoice` succeeding after `Received` and refunding the buyer. The observed behavior is authoritative for this repository; re-test it on Fiber upgrades.
+Note: the v0.10.1 source comment says only `Open` invoices can be cancelled, while the official Invoice RPC page lists unpaid `Open`, `Received`, or `Expired`; this spike observed `cancel_invoice` succeeding after `Received` and refunding the buyer. The observed behavior is authoritative for this repository; re-test it on Fiber upgrades.
 
 The app must therefore treat `expiry_time` as the **payment window**, not the hold deadline. After `Received`, the app owns the refund deadline.
 
@@ -171,13 +171,13 @@ This proves the hold can cover a 5-day project deadline plus a 48-hour review wi
 
 | Invoice final delta | Buyer `tlc_expiry_limit` | Observed TLC remaining | Outcome |
 |---|---:|---:|---|
-| default (none) | 72h | ~64h | cancelled, refunded |
+| omitted (RPC default: 160 min) | 72h | ~64h | cancelled, refunded |
 | 48h | 72h | ~64h | cancelled, refunded |
 | 7 days | 8 days | ~172h | cancelled, refunded |
 
 Lesson: the invoice's encoded `final_htlc_minimum_expiry_delta` is a **minimum**, not the actual hold. The actual held TLC is set by the payer's limit, the invoice final delta, and route deltas. The app must read `list_channels.pending_tlcs[].expiry` after `Received` and verify it, rather than assuming the invoice expiry or the encoded minimum is the hold.
 
-The default hold (~64h) is enough for a 48-hour review window but not for a 5-day deadline plus 48-hour review. The demo must explicitly request 7 days and verify the TLC.
+`new_invoice` does **not** default to a 64-hour hold. In v0.10.1 the RPC default is 160 minutes (`9,600,000` ms); `fiber-types` uses a 24-hour fallback only when the invoice omits the final-expiry attribute entirely. The ~64-hour TLC observed here is consistent with the buyer's 72-hour `tlc_expiry_limit` and route deltas; it is not a 64-hour Fiber default. That is enough for a 48-hour review window but not for a 5-day deadline plus 48-hour review. The demo must explicitly request 7 days and verify the actual TLC.
 
 ---
 
@@ -189,7 +189,7 @@ The default hold (~64h) is enough for a 48-hour review window but not for a 5-da
 - Encrypt the preimage before publishing the invoice.
 - Create the merchant invoice with `payment_hash` only and `hash_algorithm: "sha256"`.
 - Set `expiry` = payment window (demo: 5 days, or the deal deadline, whichever is sooner).
-- Set `final_expiry_delta` = **7 days** (`604800000` ms) for the demo. Fiber v0.10.1 source validates this between 9,600,000 ms (160 minutes) and 14 days; the CLI help text that says “16 hours” is stale.
+- Set `final_expiry_delta` = **7 days** (`604800000` ms) for the demo. Fiber v0.10.1 source validates this between 9,600,000 ms (160 minutes) and 14 days; the v0.10.1 RPC README text that says “16 hours” is stale.
 - For RUSD, set the RUSD `udt_type_script` and exact base-unit amount.
 
 ### 5.2 On `Received`
@@ -223,7 +223,7 @@ if tlc_expiry_at < required_hold_at:
 - Confirm `Paid` before setting `RELEASED` or crediting the ledger.
 - If settlement fails because the TLC expired, reconcile to `REFUNDED`; never fake `Paid`.
 
-### 5.4 At the business deadline
+### 5.4 At the hold deadline
 
 - The worker calls `cancel_invoice(payment_hash)` at `hold_deadline_at` if the deal is still `FUNDS_LOCKED` or `DELIVERED`. A `DISPUTED` deal requires an admin resolution in the current state machine; the worker must not auto-cancel it.
 - Confirm `Cancelled` and payment `Failed`; then set `REFUNDED`.
@@ -248,7 +248,7 @@ if tlc_expiry_at < required_hold_at:
 | `Expired` after receipt | `NOOP` in the current reconcile logic; unresolved, see the open question below |
 | TLC expired while invoice still `Received` | `ADMIN_ALERT` in the current reconcile logic; verify channel/payment evidence before a manual refund |
 
-**Open question (not tested):** what `get_invoice` reports when the held TLC expires without an app call. A 64-hour wait was not practical. The app must detect this from `list_channels` + `get_payment` and must not assume the invoice state flips automatically. Verify this before production; for the demo, always cancel before the TLC deadline so the path is not exercised.
+**Open question (not tested):** what `get_invoice` reports when a held TLC expires without an app call. The v0.10.1 source maps an expired `Open` invoice to `Expired`, but it does not apply that mapping to `Received`; the spike only waited for an unpaid invoice to expire. A multi-day wait for a held TLC to expire was not practical. The app must detect this from `list_channels` + `get_payment` and must not assume the invoice state flips automatically. Verify this before production; for the demo, always cancel before the TLC deadline so the path is not exercised.
 
 ---
 
@@ -278,11 +278,17 @@ The node config already whitelists RUSD, and the official Fiber v0.10.1 stableco
 
 The official guide also confirms that Fiber passes UDT amounts through as raw integers and does **not** apply display decimals. `--funding-amount 20` would fund 20 base units, not 20 RUSD.
 
-The repository has not independently read the decimals from an on-chain RUSD cell. The UI constants use the documented 8 decimals (`RUSD_DECIMALS = 8`, so 1 USD cent = 1,000,000 base units under the 1 RUSD = 1 USD demo conversion). Keep RUSD settlement marked pending until the UDT lifecycle passes.
+The 2026-11-05 faucet output encodes 20 RUSD as `2,000,000,000` base units in its cell data, independently confirming the documented 8 decimals on-chain. The UI constants use the same scale (`RUSD_DECIMALS = 8`, so 1 USD cent = 1,000,000 base units under the 1 RUSD = 1 USD demo conversion). Keep RUSD settlement marked pending until the UDT lifecycle passes.
 
 ### Current status
 
-Blocked: the RUSD faucet's claim transaction fails verification on the faucet's own input (see below), so the buyer node still needs 20+ testnet RUSD. The workaround is a tccBTC-collateral mint on Stable++ or a direct transfer from the Stable++ maintainers.
+Blocked: the buyer node still has **0 RUSD**. The 2026-11-05 faucet claim succeeded, but it did not fund the buyer node:
+
+- The claim transaction paid **20 RUSD** to a browser-wallet lock, not the buyer node's secp256k1 address.
+- Its **552,140 RUSD** change output was later spent.
+- Later faucet attempts fail verification on the faucet's input (below).
+
+The workaround is a tccBTC-collateral mint on Stable++ or a direct transfer from the Stable++ maintainers.
 
 As of 2026-12-03, `check-rusd.ps1` reports **0 RUSD** at both node addresses. Run it after the transfer:
 
@@ -292,24 +298,30 @@ As of 2026-12-03, `check-rusd.ps1` reports **0 RUSD** at both node addresses. Ru
 
 The script queries the CKB indexer with `get_cells(search_key, order, limit, after)` — `order`, `limit`, and `after` are top-level parameters, **not** a nested pagination object. Cell data is a 16-byte little-endian u128 amount.
 
+### Verified faucet claim transaction (2026-11-05)
+
+The faucet did produce a committed claim transaction:
+
+| Field | Value |
+|---|---|
+| Transaction | `0xdf9beee082aead59abca110fe91ac56a55a1ca10c57c5b14ddc316c380537ccf` |
+| Block | `0x4833f73168cb3111a78cea63bb4242b959498785c67540041b705fc0841cbabf` |
+| Timestamp | `2026-11-05T01:55:20.102Z` |
+| Input | `0x03cf8b859df4ba4a1e6e713b433f94ce718240d3b0e324873ca791f4c15671cd:1` — 142 CKB, 552,160 RUSD |
+| Output `:0` (live) | 144 CKB, **20 RUSD**, lock `0xd23761b364210735c19c60561d213fb3beae2fd6172743719eff6920e020baac`, args `0x0001460e07ac656ac9230a2560a1e7a6decb7f3c04eb` |
+| Output `:1` (spent) | 142 CKB, 552,140 RUSD, secp256k1 lock `0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8`, args `0x97042a6c46ea582457526ee1fcee98f91be9b44d` |
+
+Output `:0` is live, but its lock is a browser-wallet script, not the buyer node's lock. The 20 RUSD is therefore not spendable by the buyer Fiber node. The change output `:1` is no longer live.
+
 ### Faucet failure (2026-12-03)
 
-The RUSD faucet claim fails with:
+Later RUSD faucet claims fail with:
 
 - `-302 TransactionFailedToVerify`
 - `source: Inputs[0].Type`
 - RUSD script `0x1142755a…`, error 26
 
-This is **faucet-side, not the recipient wallet**. The faucet builds the claim transaction in the browser with its own hardcoded key/address; the recipient address only appears in the output. The faucet has exactly one RUSD UTXO:
-
-| Field | Value |
-|---|---|
-| Outpoint | `0xdf9beee082aead59abca110fe91ac56a55a1ca10c57c5b14ddc316c380537ccf:0x1` |
-| Capacity | 142 CKB |
-| RUSD | 552,140 |
-| Created | block 22,968,946 |
-
-That input's RUSD type script fails verification. Retrying or changing wallets will not help; Stable++ must fix/migrate the reserve cell or send RUSD directly. Report the exact error and outpoint.
+The failure is on the faucet's input, not the recipient output. The faucet builds the claim transaction in the browser with its own hardcoded key/address; the recipient address only appears in the output. Do not infer the faucet's current reserve cell from the spent change output above; re-query it before retrying. Retrying or changing wallets will not help; Stable++ must fix/migrate the reserve cell or send RUSD directly. Report the exact error and outpoint.
 
 ### Workarounds
 
@@ -414,4 +426,4 @@ For a 7-day hold, add `--final-expiry-delta 604800000` to `new_invoice` and use 
 
 - **CKB mechanics: pass.** Hold → `Received` → settle → `Paid`; cancel → `Cancelled` + refund; unpaid → `Expired`; 7-day hold works.
 - **RUSD: not yet proven.** Needs 20+ testnet RUSD in the buyer node. This is the only open spike item.
-- **Product rule:** never rely on invoice expiry after `Received`. Set a 7-day hold, read the actual TLC expiry, and call `cancel_invoice` at the business deadline.
+- **Product rule:** never rely on invoice expiry after `Received`. Set a 7-day hold, read the actual TLC expiry, and call `cancel_invoice` at the hold deadline.

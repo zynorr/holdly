@@ -221,7 +221,7 @@ cd scripts/fiber-spike
 
 The spike is Windows PowerShell only. Both nodes need testnet CKB; the buyer also needs RUSD for the unproven UDT leg. Node keys, RPC passwords, logs, and downloaded binaries are gitignored. Use throwaway testnet keys only.
 
-The **CKB lifecycle passed** on 2026-12-03. The **RUSD leg is blocked** by a faucet-side verification failure; see [`fiber.md`](fiber.md) §6 for the exact outpoint and workarounds.
+The **CKB lifecycle passed** on 2026-12-03. The **RUSD leg is blocked**: the buyer node has 0 RUSD. A 2026-11-05 faucet claim sent 20 RUSD to a browser-wallet lock, not the buyer node, and later claims fail on the faucet's input. See [`fiber.md`](fiber.md) §6 for the verified transaction and workarounds.
 
 ---
 
@@ -238,7 +238,7 @@ npm run build
 Expected:
 
 - `npm run lint` — `tsc --noEmit` passes with no output.
-- `npm test` — **58 tests** pass (7 money, 17 state machine, 7 hold policy, 18 reconcile, 9 Fiber client).
+- `npm test` — **60 tests** pass (7 money, 17 state machine, 7 hold policy, 18 reconcile, 11 Fiber client).
 - `npm run build` — Vite writes `dist/`.
 
 For the responsive smoke check, start the UI first, then:
@@ -336,7 +336,7 @@ Vitest 5 requires Node `^22.12.0 || ^24.0.0 || >=26.0.0`. Upgrade Node. The repo
 | Responsive sweep | `scripts/ui-sweep.mjs` |
 | Fiber spike | `scripts/fiber-spike/` |
 
-Before changing the RUSD constants, read the known gaps in the README and [`architecture.md`](architecture.md) §12. The 6-vs-8 decimal conflict is unresolved; verify the on-chain value first.
+Before changing the RUSD constants, read the known gaps in the README and [`architecture.md`](architecture.md) §12. Testnet RUSD uses 8 decimals: the 2026-11-05 faucet output encodes `20 RUSD` as `2,000,000,000` base units on-chain. Do not change `RUSD_DECIMALS` without new on-chain evidence.
 
 ---
 

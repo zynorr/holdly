@@ -87,7 +87,7 @@ const FLOW_STAGES: readonly FlowStage[] = [
     number: '03',
     title: 'Deliver files & start 48h review',
     summary:
-      'Submit your Figma, Drive, or ZIP package. A fixed 48-hour client inspection window opens while funds stay held.',
+      'Submit your Figma, Drive, or ZIP package. A fixed 48-hour client inspection window opens while the pending TLC stays locked in the payment channel.',
     tag: 'Review · 48 hours',
     dealState: 'DELIVERED',
     chipLabel: '48h inspection window active',
@@ -100,10 +100,10 @@ const FLOW_STAGES: readonly FlowStage[] = [
     number: '04',
     title: 'Released on client approval',
     summary:
-      `Client approves delivery to release ${EXAMPLE_KEEP_RUSD} in RUSD (${KEEP_RUSD_ALL_IN_PERCENT} all-in), with optional mock M-Pesa cash-out (${EXAMPLE_CASHOUT}).`,
+      `Client approves delivery to release ${EXAMPLE_KEEP_RUSD} in RUSD, with optional mock M-Pesa cash-out (${EXAMPLE_CASHOUT}).`,
     tag: 'Payout · RUSD or M-Pesa',
     dealState: 'RELEASED',
-    chipLabel: `${KEEP_RUSD_ALL_IN_PERCENT} RUSD · ${CASHOUT_ALL_IN_PERCENT} M-Pesa`,
+    chipLabel: `Fees ${KEEP_RUSD_ALL_IN_PERCENT} / ${CASHOUT_ALL_IN_PERCENT} of gross`,
     packetText: `${EXAMPLE_KEEP_RUSD} RUSD`,
     packetPosition: 84,
     tone: 'emerald',
@@ -512,7 +512,7 @@ export function EscrowFlow3D() {
                       https://demo.holdly.test/files/northstar-brand-handoff.zip
                     </p>
                     <p className="text-[#535353]">
-                      Funds stay held during the 48-hour inspection window.
+                      The pending TLC stays locked during the 48-hour inspection window.
                     </p>
                   </div>
                 ) : null}
@@ -522,7 +522,7 @@ export function EscrowFlow3D() {
                     <div className="rounded-[2px] bg-[#ECFDF5] border border-[#A7F3D0] p-3">
                       <p className="text-[#047857] font-medium inline-flex items-center gap-1.5">
                         <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                        Keep RUSD ({KEEP_RUSD_ALL_IN_PERCENT} all-in)
+                        Keep RUSD
                       </p>
                       <p className="font-mono-tabular text-lg font-bold text-[#111111] mt-0.5">
                         {EXAMPLE_KEEP_RUSD}
@@ -531,7 +531,7 @@ export function EscrowFlow3D() {
                     <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-3">
                       <p className="text-[#535353] font-medium inline-flex items-center gap-1.5">
                         <Smartphone className="h-3.5 w-3.5 text-[#6D28D9]" aria-hidden="true" />
-                        Mock M-Pesa ({CASHOUT_ALL_IN_PERCENT} all-in)
+                        Mock M-Pesa
                       </p>
                       <p className="font-mono-tabular text-lg font-bold text-[#111111] mt-0.5">
                         {EXAMPLE_CASHOUT}

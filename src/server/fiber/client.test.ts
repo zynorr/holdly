@@ -87,7 +87,7 @@ describe('Fiber JSON-RPC client', () => {
     await expect(checkFiberHealth()).resolves.toEqual({ status: 'down' });
   });
 
-  it('parses pending_tlcs[].expiry as a Unix-millisecond Date', async () => {
+  it('parses hex-encoded pending_tlcs fields from Fiber v0.10.1', async () => {
     const expiryMs = 1_767_225_600_000;
     vi.stubGlobal(
       'fetch',
@@ -100,10 +100,11 @@ describe('Fiber JSON-RPC client', () => {
                 channel_id: `0x${'02'.repeat(32)}`,
                 pending_tlcs: [
                   {
-                    id: 1,
-                    amount: 100_000_000,
+                    // U64Hex / U128Hex serialize as 0x-prefixed strings.
+                    id: '0x1',
+                    amount: '0x5f5e100',
                     payment_hash: HASH,
-                    expiry: expiryMs,
+                    expiry: `0x${expiryMs.toString(16)}`,
                     status: 'Committed',
                   },
                 ],
@@ -117,6 +118,61 @@ describe('Fiber JSON-RPC client', () => {
     await expect(findPendingTlcExpiryAt(HASH.toUpperCase().replace('0X', '0x'))).resolves.toEqual(
       new Date(expiryMs),
     );
+  });
+
+  it('accepts numeric TLC fields from older fixtures', async () => {
+    const expiryMs = 1_767_225_600_000;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          rpcResult({
+            channels: [
+              {
+                channel_id: `0x${'04'.repeat(32)}`,
+                pending_tlcs: [
+                  {
+                    id: 1,
+                    amount: 100_000_000,
+                    payment_hash: HASH,
+                    expiry: expiryMs,
+                  },
+                ],
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+
+    await expect(findPendingTlcExpiryAt(HASH)).resolves.toEqual(new Date(expiryMs));
+  });
+
+  it('rejects a malformed hex TLC field', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          rpcResult({
+            channels: [
+              {
+                channel_id: `0x${'05'.repeat(32)}`,
+                pending_tlcs: [
+                  {
+                    id: '0x1',
+                    amount: '0x5f5e100',
+                    payment_hash: HASH,
+                    expiry: '0xzz',
+                  },
+                ],
+              },
+            ],
+          }),
+        ),
+      ),
+    );
+
+    await expect(findPendingTlcExpiryAt(HASH)).rejects.toBeTruthy();
   });
 
   it('returns null when no pending TLC matches the payment hash', async () => {

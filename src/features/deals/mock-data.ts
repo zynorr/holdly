@@ -419,7 +419,7 @@ export const MOCK_DEALS: Deal[] = [
     cashoutMpesaRef: null,
     delivery: null,
     disputeReason: null,
-    closedReason: 'Delivery missed deadline; hold cancelled and $940.50 full checkout amount returned (demo).',
+    closedReason: 'Hold deadline elapsed without release; the hold was cancelled and the $940.50 full checkout amount returned (demo).',
     events: [
       {
         id: 'ev-gl-1',
@@ -430,23 +430,23 @@ export const MOCK_DEALS: Deal[] = [
       },
       {
         id: 'ev-gl-2',
-        label: 'Deadline elapsed',
+        label: 'Delivery deadline elapsed',
         timestampIso: '2026-11-12T17:00:00Z',
         actor: 'system',
-        detail: 'No delivery submitted before deadline.',
+        detail: 'No delivery submitted before the delivery deadline; the hold remained open through the 48-hour review window.',
       },
       {
         id: 'ev-gl-3',
-        label: 'Full checkout amount returned to client',
-        timestampIso: '2026-11-12T17:05:00Z',
+        label: 'Hold deadline elapsed — full checkout amount returned to client',
+        timestampIso: '2026-11-14T16:00:00Z',
         actor: 'system',
-        detail: 'The $940.50 full checkout amount was returned to the client (demo).',
+        detail: 'The hold deadline passed without release; the $940.50 full checkout amount was returned to the client (demo).',
       },
     ],
     auditLog: [
       {
         id: 'aud-gl-1',
-        timestampIso: '2026-11-12T17:05:00Z',
+        timestampIso: '2026-11-14T16:00:00Z',
         action: 'HOLD_INVOICE_CANCELLED',
         actor: 'system:expiry-check',
         note: 'Simulated Fiber state CANCELLED; full checkout amount returned to client.',

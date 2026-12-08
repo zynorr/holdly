@@ -117,7 +117,7 @@ The fixtures are not persisted. Refreshing the browser resets any local state.
 `src/features/deals/money.ts` is the only shared financial logic used by both the UI and the server:
 
 - All amounts are integer USD cents; no floating-point arithmetic.
-- `calculateDealFees(grossCents)` applies basis points to the gross amount and derives the displayed all-in percentages.
+- `calculateDealFees(grossCents)` applies basis points to the gross amount and derives the displayed total-fee percentages.
 - `usdCentsToRusdBaseUnits` / `rusdBaseUnitsToUsdCents` convert using `RUSD_BASE_UNITS_PER_CENT`, derived from 8-decimal RUSD. Under the demo `1 RUSD = 1 USD` conversion, 1 USD cent = 1,000,000 base units.
 - `parseUsdInputToCents` parses decimal strings without float drift.
 - `validateNewDealInput` enforces title, description, client, email, positive amount, and 1–60 delivery days.
@@ -435,7 +435,7 @@ There is no contract layer to audit. The escrow primitive is a Fiber hold invoic
 
 - **Node.js 22.12+** — required by Vitest 5; Node 24 is tested.
 - **Prisma 6.19.3** — pinned intentionally. `npm audit` reports 4 high-severity advisories in Prisma 6 dev tooling; the suggested fix is a Prisma 7 major upgrade.
-- **RUSD decimals** — testnet RUSD is treated as 8 decimals (`RUSD_DECIMALS = 8`), from the pinned testnet configuration and official Fiber guide. The repository has not independently read the decimals from an on-chain RUSD cell, and the RUSD settlement leg remains unproven. See `docs/fiber.md` §6 and `src/features/deals/constants.ts`.
+- **RUSD decimals** — testnet RUSD uses 8 decimals (`RUSD_DECIMALS = 8`), confirmed by the 2026-11-05 faucet output (`20 RUSD = 2,000,000,000` base units) and the official Fiber guide. The RUSD settlement leg remains unproven. See `docs/fiber.md` §6 and `src/features/deals/constants.ts`.
 - **No migrations** — `prisma db push` is the quickest demo path; production needs an initial migration.
 - **No production server build** — the API runs TypeScript through `tsx`. Add a build step or process manager for deployment.
 - **No CORS** — the UI and API are separate origins locally, but the UI does not call the API. Add CORS or a same-origin proxy when wiring them.
@@ -448,9 +448,8 @@ There is no contract layer to audit. The escrow primitive is a Fiber hold invoic
 2. API → Fiber integration is absent.
 3. RUSD channel and UDT invoice lifecycle are unproven.
 4. Hold-policy and reconcile decisions exist, but no worker polls invoices or enforces the deadline.
-5. RUSD decimals use the documented 8-decimal value; no independent on-chain read has been performed.
-6. No auth, sessions, email, file storage, card, KYC, M-Pesa, or dispute implementation.
-7. No migrations, seed, or ledger-writing code.
-8. No public deployment, demo video, CI/CD, or E2E suite.
+5. No auth, sessions, email, file storage, card, KYC, M-Pesa, or dispute implementation.
+6. No migrations, seed, or ledger-writing code.
+7. No public deployment, demo video, CI/CD, or E2E suite.
 
 These gaps are intentional for this prototype and are disclosed in the README. They should be resolved in the order above before handling real money.
