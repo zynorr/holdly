@@ -128,6 +128,7 @@ The Express API is a testnet scaffold with vault routes wired to the service lay
 - `npm run demo:prepare` creates a fresh CKB happy-path deal and stores its public ID plus delivery key in the ignored `.holdly-live-demo.env`; `npm run demo:live` consumes that file without printing the key.
 - `npm run worker:reconcile` runs the polling reconcile worker (`RECONCILE_INTERVAL_MS`, default 30s).
 - `npm run testnet:pay -- --deal <PUBLIC_ID> --role payment|bond` pays a hold invoice from the local buyer Fiber node and runs one reconcile pass. See [`docs/testnet-runbook.md`](docs/testnet-runbook.md) for the full live walkthrough.
+- Run Fiber from the **release tarball**, not a debug build. Testnet public nodes, relay topology, channel reserves (99 CKB per side), and the v0.10.1 vs v0.11.0-rc2 compatibility caveat are documented in [`docs/fiber.md`](docs/fiber.md) §3.
 - The Prisma schema defines users, creator profiles, deals, Fiber invoices, preimages, deliveries, disputes, ledger entries, deal events, audit events, jobs, and idempotency keys.
 - The Fiber JSON-RPC health check calls `node_info`.
 

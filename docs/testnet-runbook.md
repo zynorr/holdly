@@ -4,7 +4,7 @@ This walks a real CKB testnet deal through payment, bond funding, encrypted deli
 
 ## Prerequisites
 
-1. Merchant and buyer Fiber nodes running with a funded channel. See [`fiber.md`](fiber.md).
+1. Merchant and buyer Fiber nodes running the **release build** (not a debug build) with a funded channel. See [`fiber.md`](fiber.md) §2 for the proven private channel and §3 for public testnet nodes, channel reserves, and the version caveat (`v0.10.1` is proven; `v0.11.0-rc2` is V2-only and breaking).
 2. `.env` configured: `DATABASE_URL`, `FIBER_RPC_URL`, `FIBER_BUYER_RPC_URL`, `PREIMAGE_ENCRYPTION_KEY`, `VAULT_OPERATOR_TOKEN`, `CREATOR_API_TOKEN`, `CREATOR_API_USER_ID`.
 3. Readiness is green:
 

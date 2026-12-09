@@ -63,7 +63,60 @@ Secrets (node keys, RPC passwords, preimages) are **not** in this file. They liv
 
 ---
 
-## 3. RPC methods that actually exist in v0.10.1
+## 3. Public testnet nodes and release builds
+
+Sources (checked 2026-12-09):
+
+- Network nodes: <https://github.com/nervosnetwork/fiber/blob/develop/docs/network-nodes.md>
+- Public nodes walkthrough: <https://github.com/nervosnetwork/fiber/blob/develop/docs/public-nodes.md>
+- Live node dashboard: <https://dashboard.fiber.channel/nodes>
+
+**Bootnodes are discovery-only.** They cannot open channels. To create a channel without exposing your own P2P address, connect to a **public node**.
+
+### Testnet public nodes
+
+| Name | Pubkey | CKB address |
+|---|---|---|
+| `fiber-testnet-public-bottle` | `02b6d4e3ab86a2ca2fad6fae0ecb2e1e559e0b911939872a90abdda6d20302be71` | `ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqfy4w0gqjsm0ulnq0l4ft6hu6spztrj72sjtcnx4` |
+| `fiber-testnet-public-bracer` | `0291a6576bd5a94bd74b27080a48340875338fff9f6d6361fe6b8db8d0d1912fcc` | `ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqwgkulmcyxtv2vgcmgatupg2r02k8n4mjcmm9f5m` |
+
+Both advertise:
+
+- `open_channel_auto_accept_min_ckb_funding_amount`: **499 CKB** (99 CKB is reserved as collateral).
+- `auto_accept_channel_ckb_funding_amount`: **250 CKB** inbound liquidity.
+- RUSD UDT script: `code_hash 0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a`, `hash_type type`, `args 0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b`.
+- RUSD auto-accept: **20 RUSD**.
+
+Channel capacity: every side reserves **99 CKB** (98 CKB commitment lock + 1 CKB shutdown fee). A 499 CKB local funding gives **400 CKB** spendable; the public node's 250 CKB gives **151 CKB** inbound liquidity.
+
+### Public relay topology (not yet verified by this repo)
+
+```text
+buyer  ──channel──▶  public node 1  ──route──▶  public node 2  ◀──channel──  merchant
+```
+
+- Merchant and buyer each open a channel to a public node instead of exposing P2P directly.
+- Our merchant node must still be the **invoice issuer**; public nodes relay payments, they do not issue our invoices.
+- The repo's proven path is the **private buyer → merchant channel** in §2. Treat public-relay routing as untested here and verify it before using it for the demo.
+
+### Version compatibility
+
+Public nodes follow the current Fiber release line. As of 2026-12-09:
+
+- Latest is `v0.11.0-rc2`, a pre-release with **V2-only channels**; V1 channels and V1 P2P are removed.
+- This repository is proven on **`v0.10.1`**.
+- Do not silently upgrade or mix versions. Confirm channel compatibility and rerun the full lifecycle before switching the demo.
+
+### Use release builds, not debug
+
+The Fiber release tarball is dramatically lighter and faster than a debug build.
+
+- Download the Linux/Windows asset from <https://github.com/nervosnetwork/fiber/releases>.
+- If building from source, use `cargo build --release`; never run a debug binary for the demo.
+- Keep `RUST_LOG=info` for normal runs; `debug`/`trace` adds heavy logging overhead.
+
+
+## 4. RPC methods that actually exist in v0.10.1
 
 `fnn-cli invoice --help` exposes:
 
@@ -99,7 +152,7 @@ Fiber's JSON-RPC server expects `params` to be an **array**. `node_info` sends `
 
 ---
 
-## 4. Proven lifecycle
+## 5. Proven lifecycle
 
 ### 4.1 Happy path — hold → settle → `Paid`
 
@@ -183,7 +236,7 @@ Lesson: the invoice's encoded `final_htlc_minimum_expiry_delta` is a **minimum**
 
 ---
 
-## 5. What the app must do
+## 6. What the app must do
 
 ### 5.1 Invoice creation
 
@@ -294,7 +347,7 @@ The canonical design and failure-mode table are in [`docs/vault.md`](vault.md).
 
 ---
 
-## 6. RUSD leg — pending funding
+## 7. RUSD leg — pending funding
 
 The demo asset is RUSD (a testnet UDT), not CKB. The CKB spike proves the hold-invoice mechanics, but it does **not** yet prove:
 
@@ -434,7 +487,7 @@ Then repeat the same `send_payment` → `Received` → `settle_invoice` / `cance
 
 ---
 
-## 7. Reproduction
+## 8. Reproduction
 
 Setup and node scripts are in `scripts/fiber-spike/`:
 
@@ -480,7 +533,7 @@ For a 7-day hold, add `--final-expiry-delta 604800000` to `new_invoice` and use 
 
 ---
 
-## 8. Security notes from the spike
+## 9. Security notes from the spike
 
 - The preimage is the settlement secret. It was generated outside the invoice and passed only to `settle_invoice`; never log it, never return it to the browser, and encrypt it at rest.
 - Fiber RPC is unauthenticated on localhost in this spike. Production must bind it to a private interface and never expose it through Caddy.
@@ -490,7 +543,7 @@ For a 7-day hold, add `--final-expiry-delta 604800000` to `new_invoice` and use 
 
 ---
 
-## 9. Bottom line
+## 10. Bottom line
 
 - **CKB mechanics: pass.** Hold → `Received` → settle → `Paid`; cancel → `Cancelled` + refund; unpaid → `Expired`; 7-day hold works.
 - **RUSD: not yet proven.** Needs 20+ testnet RUSD in the buyer node. This is the only open spike item.
