@@ -6,6 +6,14 @@ import { checkFiberHealth } from './fiber/client';
 import { AppError } from './errors';
 import { createDealsRouter } from './deals/router';
 import { createVaultRouter } from './deals/vaultRouter';
+import { createReadinessRouter, type ReadinessReport } from './readiness';
+import { createAuthRouter, sessionTtlMsFromEnv } from './auth/router';
+import { idempotencyMiddleware } from './idempotency';
+import { prismaIdempotencyStore } from './idempotencyPrisma';
+import { prisma } from './db/client';
+import { prismaSessionRepository } from './auth/prismaSessionRepository';
+import { createSessionService } from './auth/sessions';
+import { verifyPassword } from './auth/password';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -42,15 +50,25 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   res.status(status).json({ error: { code, message, requestId } });
 };
 
-export function createApp() {
+export interface CreateAppDependencies {
+  readiness?: () => Promise<ReadinessReport>;
+}
+
+export function createApp(dependencies: CreateAppDependencies = {}) {
   const app = express();
 
-  app.use(express.json({ limit: '64kb' }));
+  // Delivery requests carry bounded base64 ciphertext. Keep the limit aligned
+  // with the vault router's 10 MiB encrypted artifact cap plus JSON overhead.
+  app.use(express.json({ limit: '15mb' }));
   app.use((req: Request, res: Response, next: NextFunction) => {
     req.id = randomUUID();
     res.setHeader('X-Request-Id', req.id);
     next();
   });
+
+  // Replays a completed mutation for a repeated Idempotency-Key and blocks a
+  // concurrent duplicate while the first request is still running.
+  app.use(idempotencyMiddleware(prismaIdempotencyStore));
 
   app.get('/api/health', async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -71,6 +89,16 @@ export function createApp() {
     }
   });
 
+  app.use('/api', createReadinessRouter(dependencies.readiness));
+  app.use(
+    '/api',
+    createAuthRouter({
+      findUserByEmail: (email) =>
+        prisma.user.findUnique({ where: { email }, select: { id: true, email: true, displayName: true, role: true, passwordHash: true } }),
+      verifyPassword,
+      sessions: createSessionService({ repo: prismaSessionRepository, ttlMs: sessionTtlMsFromEnv() }),
+    }),
+  );
   app.use('/api', createDealsRouter());
   app.use('/api', createVaultRouter());
 

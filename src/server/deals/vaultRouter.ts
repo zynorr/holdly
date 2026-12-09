@@ -1,11 +1,14 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { authenticateCreator } from '../auth/creatorAuth';
 import { env } from '../env';
 import { AppError } from '../errors';
 import { prismaVaultRepository } from './prismaVaultRepository';
 import { createRuntimeVaultService } from './vaultRuntime';
 import { toVaultProjection, type VaultService } from './vaultService';
+import { authorizeDealAccess } from './dealAccess';
+import { assertBuyerCapability } from './dealAccess';
 
 const publicIdParam = z.object({ publicId: z.string().min(1).max(64) });
 
@@ -19,9 +22,19 @@ const deliveryBody = z.object({
     .unknown()
     .refine((value) => value !== undefined && value !== null, 'manifest is required'),
   note: z.string().trim().max(2000).optional(),
+  ciphertextBase64: z.string().max(14_000_000).optional(),
 });
 
 const payoutBody = z.object({ buyerInvoice: z.string().min(1).max(4096) });
+
+const disputeBody = z.object({
+  reason: z.string().trim().min(10).max(2_000).optional(),
+});
+
+const resolveDisputeBody = z.object({
+  resolution: z.enum(['release', 'refund']),
+  note: z.string().trim().max(2_000).optional(),
+});
 
 function parse<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
   const result = schema.safeParse(value);
@@ -59,6 +72,13 @@ function assertOperator(req: Request): void {
 
 type VaultHandler = (req: Request) => Promise<Record<string, unknown>>;
 
+export interface VaultRouterDependencies {
+  authenticateCreator: typeof authenticateCreator;
+  /** Injectable seams for route tests; production uses the runtime defaults. */
+  getDealByPublicId?: typeof prismaVaultRepository.getDealByPublicId;
+  createService?: () => VaultService;
+}
+
 function route(handler: VaultHandler) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -70,15 +90,19 @@ function route(handler: VaultHandler) {
 }
 
 /**
- * Vault routes. They are wired to the service layer but the UI still renders
- * mock fixtures; no browser call reaches these routes yet. Testnet prototype:
- * only payment-hold, bond-hold, and delivery are unauthenticated creator/buyer
- * actions. Release, refund, seizure, and payout require the operator token.
+ * Vault routes. Testnet prototype:
+ * payment-hold remains a buyer/deal-capability action; bond-hold is issued by the
+ * reconcile worker; delivery requires the configured creator Bearer token.
+ * Release, refund, seizure, and payout require the operator token.
  */
-export function createVaultRouter() {
+export function createVaultRouter(
+  dependencies: VaultRouterDependencies = { authenticateCreator },
+) {
   const router = Router();
   let cached: VaultService | null = null;
+  const getDeal = dependencies.getDealByPublicId ?? prismaVaultRepository.getDealByPublicId;
   const service = (): VaultService => {
+    if (dependencies.createService) return dependencies.createService();
     cached ??= createRuntimeVaultService();
     return cached;
   };
@@ -87,10 +111,11 @@ export function createVaultRouter() {
     '/deals/:publicId/vault',
     route(async (req) => {
       const { publicId } = parse(publicIdParam, req.params, 'publicId');
-      const deal = await prismaVaultRepository.getDealByPublicId(publicId);
+      const deal = await getDeal(publicId);
       if (!deal) {
         throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
       }
+      await authorizeDealAccess(req, deal);
       return { vault: toVaultProjection(deal) };
     }),
   );
@@ -100,9 +125,35 @@ export function createVaultRouter() {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { publicId } = parse(publicIdParam, req.params, 'publicId');
+        const deal = await getDeal(publicId);
+        if (!deal) {
+          throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
+        }
+        await authorizeDealAccess(req, deal);
         const projection = await service().revealDeliveryKey(publicId);
         res.setHeader('Cache-Control', 'no-store');
         res.json(projection);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.get(
+    '/deals/:publicId/vault/delivery-artifact',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { publicId } = parse(publicIdParam, req.params, 'publicId');
+        const deal = await getDeal(publicId);
+        if (!deal) {
+          throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
+        }
+        await authorizeDealAccess(req, deal);
+        const artifact = await service().getDeliveryArtifact(publicId);
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Content-Type', artifact.mimeType);
+        res.setHeader('Content-Disposition', `attachment; filename="${artifact.fileName.replace(/"/g, '')}"`);
+        res.send(artifact.bytes);
       } catch (error) {
         next(error);
       }
@@ -114,6 +165,14 @@ export function createVaultRouter() {
     route(async (req) => {
       const { publicId } = parse(publicIdParam, req.params, 'publicId');
       const body = parse(paymentHoldBody, req.body, 'body');
+      const deal = await getDeal(publicId);
+      if (!deal) {
+        throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
+      }
+      const creatorId = await dependencies.authenticateCreator(req);
+      if (deal.creatorId !== creatorId) {
+        throw new AppError('FORBIDDEN', 'this deal belongs to a different creator', 403);
+      }
       return { vault: await service().issuePaymentHold(publicId, body) };
     }),
   );
@@ -122,6 +181,14 @@ export function createVaultRouter() {
     '/deals/:publicId/vault/bond-hold',
     route(async (req) => {
       const { publicId } = parse(publicIdParam, req.params, 'publicId');
+      const deal = await getDeal(publicId);
+      if (!deal) {
+        throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
+      }
+      const creatorId = await dependencies.authenticateCreator(req);
+      if (deal.creatorId !== creatorId) {
+        throw new AppError('FORBIDDEN', 'this deal belongs to a different creator', 403);
+      }
       return { vault: await service().requestBondHold(publicId) };
     }),
   );
@@ -130,8 +197,59 @@ export function createVaultRouter() {
     '/deals/:publicId/vault/delivery',
     route(async (req) => {
       const { publicId } = parse(publicIdParam, req.params, 'publicId');
+      const deal = await getDeal(publicId);
+      if (!deal) {
+        throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
+      }
+      const creatorId = await dependencies.authenticateCreator(req);
+      if (deal.creatorId !== creatorId) {
+        throw new AppError('FORBIDDEN', 'this deal belongs to a different creator', 403);
+      }
       const body = parse(deliveryBody, req.body, 'body');
       return { vault: await service().submitDelivery(publicId, body) };
+    }),
+  );
+
+  router.post(
+    '/deals/:publicId/vault/approve',
+    route(async (req) => {
+      const { publicId } = parse(publicIdParam, req.params, 'publicId');
+      const deal = await getDeal(publicId);
+      if (!deal) {
+        throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
+      }
+      assertBuyerCapability(req, deal);
+      return { vault: await service().release(publicId) };
+    }),
+  );
+
+  router.post(
+    '/deals/:publicId/vault/dispute',
+    route(async (req) => {
+      const { publicId } = parse(publicIdParam, req.params, 'publicId');
+      const deal = await getDeal(publicId);
+      if (!deal) {
+        throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
+      }
+      assertBuyerCapability(req, deal);
+      const body = parse(disputeBody, req.body, 'body');
+      return { vault: await service().openDispute(publicId, { reason: body.reason ?? null }) };
+    }),
+  );
+
+  router.post(
+    '/deals/:publicId/vault/dispute/resolve',
+    route(async (req) => {
+      assertOperator(req);
+      const { publicId } = parse(publicIdParam, req.params, 'publicId');
+      const body = parse(resolveDisputeBody, req.body, 'body');
+      return {
+        vault: await service().resolveDispute(publicId, {
+          resolution: body.resolution,
+          note: body.note ?? null,
+          operator: 'operator',
+        }),
+      };
     }),
   );
 
