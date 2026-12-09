@@ -269,7 +269,7 @@ export function AppShell({ children }: AppShellProps) {
                   <ul className="space-y-2 text-[#14100E]">
                     <li>
                       <Link to="/demo" className="hover:underline underline-offset-4">
-                        8-state gallery
+                        9-state gallery
                       </Link>
                     </li>
                     <li>

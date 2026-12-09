@@ -509,7 +509,7 @@ export function LandingPage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link to="/demo" className={buttonClasses('outline', 'md')}>
-                Inspect all 8 states
+                Inspect all 9 states
               </Link>
             </div>
           </div>
