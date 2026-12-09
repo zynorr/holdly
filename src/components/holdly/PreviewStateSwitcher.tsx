@@ -17,15 +17,15 @@ export function PreviewStateSwitcher({
   return (
     <div
       className={cn(
-        'rounded-[2px] bg-white border border-[#DCDCD8] p-3.5 flex flex-col gap-2.5',
+        'rounded-2xl bg-white border-[1.5px] border-[#14100E] p-4 flex flex-col gap-3',
         className,
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-mono-tabular uppercase tracking-[0.06em] font-semibold text-[#111111]">
+        <span className="text-xs font-mono-tabular uppercase tracking-[0.06em] font-semibold text-[#14100E]">
           {label}
         </span>
-        <span className="text-xs font-mono-tabular text-[#535353]">
+        <span className="text-xs font-mono-tabular text-[#574E47]">
           UI preview — updates URL query only
         </span>
       </div>
@@ -39,10 +39,10 @@ export function PreviewStateSwitcher({
               onClick={() => onSelectState(state)}
               aria-pressed={active}
               className={cn(
-                'min-h-9 px-3 py-1.5 rounded-[2px] text-xs font-mono-tabular transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]',
+                'min-h-9 px-3 py-1.5 rounded-full text-xs font-mono-tabular transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]',
                 active
-                  ? 'bg-[#111111] text-[#F5F5F5] font-medium border border-[#111111]'
-                  : 'bg-[#F5F5F5] text-[#535353] hover:bg-[#EBEBE8] border border-[#DCDCD8]',
+                  ? 'bg-[#1C1714] text-[#FFC83D] font-semibold border border-[#14100E]'
+                  : 'bg-[#F8F7F4] text-[#574E47] hover:bg-[#EFECE6] hover:text-[#14100E] border border-[#CBC3B7]',
               )}
             >
               {state}

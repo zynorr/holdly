@@ -9,9 +9,7 @@ import {
   PackageCheck,
   Receipt,
   RotateCcw,
-  ShieldCheck,
 } from 'lucide-react';
-import { BondPanel } from '../components/holdly/BondPanel';
 import { CustodyStepper } from '../components/holdly/CustodyStepper';
 import { DealTimeline } from '../components/holdly/DealTimeline';
 import { DemoActionButton } from '../components/holdly/DemoActionButton';
@@ -34,7 +32,7 @@ export function ClientStatusPage() {
   if (!deal) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-4">
-        <h1 className="font-condensed uppercase text-4xl text-[#111111]">Deal status not found</h1>
+        <h1 className="font-display text-4xl font-extrabold text-[#14100E]">Deal status not found</h1>
         <Link to="/demo" className={buttonClasses('primary', 'md')}>
           Open demo state gallery
         </Link>
@@ -56,24 +54,24 @@ export function ClientStatusPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to={`/d/${deal.token}`}
-          className="inline-flex items-center gap-1.5 text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353] hover:text-[#111111]"
+          className="inline-flex items-center gap-1.5 text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47] hover:text-[#14100E]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Back to deal request</span>
         </Link>
         <Link
           to={`/deals/${deal.id}?preview=${activeState}`}
-          className="text-xs font-mono-tabular font-medium text-[#6D28D9] hover:underline"
+          className="text-xs font-mono-tabular font-medium text-[#B33F16] hover:underline"
         >
           View creator perspective
         </Link>
       </div>
 
-      <div className="space-y-1.5 border-b border-[#DCDCD8] pb-6">
-        <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#6D28D9]">
-          [Escrow status · {deal.creator.name} → {deal.buyer.name}]
+      <div className="space-y-1.5 border-b border-[#CBC3B7] pb-6">
+        <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#B33F16]">
+          Escrow status · {deal.creator.name} → {deal.buyer.name}
         </p>
-        <h1 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111]">
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E]">
           {deal.title}
         </h1>
       </div>
@@ -81,13 +79,13 @@ export function ClientStatusPage() {
       {/* Preview banner */}
       <div
         role="status"
-        className="rounded-[2px] bg-[#FFFBEB] border border-[#FDE68A] px-4 py-2.5 text-xs font-mono-tabular text-[#92400E] flex flex-wrap items-center justify-between gap-2"
+        className="rounded-xl bg-[#FEF3C7] border border-[#D97706] px-4 py-2.5 text-xs font-mono-tabular text-[#92400E] flex flex-wrap items-center justify-between gap-2"
       >
         <span className="font-medium">Preview state — not a real deal ({activeState})</span>
         <span>UI preview — no payment was created</span>
       </div>
 
-      <CustodyStepper state={activeState} bondBps={deal.bondBps} />
+      <CustodyStepper state={activeState} />
 
       <PreviewStateSwitcher
         currentState={activeState}
@@ -98,7 +96,7 @@ export function ClientStatusPage() {
       {/* State-specific primary card */}
       {activeState === 'DRAFT' || activeState === 'AWAITING_PAYMENT' ? (
         <Card>
-          <CardHeader className="border-b border-dashed border-[#DCDCD8]">
+          <CardHeader className="border-b border-dashed border-[#DDD7CE]">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <CardTitle>Waiting for client payment</CardTitle>
@@ -110,7 +108,7 @@ export function ClientStatusPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-4">
-            <p className="text-sm text-[#535353]">
+            <p className="text-sm text-[#574E47]">
               Funds are not held yet. Proceed to mock checkout to preview how payment locking works.
             </p>
             <Link to={`/d/${deal.token}/pay`} className={buttonClasses('primary', 'md')}>
@@ -120,77 +118,19 @@ export function ClientStatusPage() {
         </Card>
       ) : null}
 
-      {activeState === 'AWAITING_BOND' ? (
-        <Card className="border-[#EA580C]">
-          <CardHeader className="border-b border-dashed border-[#DCDCD8] bg-[#FFF7ED]/60">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <ShieldCheck className="h-5 w-5 text-[#EA580C] mt-0.5 shrink-0" aria-hidden="true" />
-                <div>
-                  <CardTitle>
-                    Client payment is held. {deal.creator.name} must fund the delivery bond.
-                  </CardTitle>
-                  <CardDescription>
-                    A second hold invoice locks {(deal.bondBps / 100).toFixed(0)}% of the deal as a
-                    performance bond. Work starts once both holds are live.
-                  </CardDescription>
-                </div>
-              </div>
-              <StateBadge state="AWAITING_BOND" />
-            </div>
-          </CardHeader>
-          <CardContent className="pt-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-4">
-              <div>
-                <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353]">
-                  Client payment held (demo)
-                </p>
-                <Money
-                  amountUsdCents={fees.buyerTotalDueCents}
-                  className="text-lg font-semibold text-[#5B21B6]"
-                />
-              </div>
-              <div className="text-right">
-                <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353]">
-                  Bond still required
-                </p>
-                <Money
-                  amountUsdCents={deal.bondAmountUsdCents}
-                  className="text-lg font-semibold text-[#9A3412]"
-                />
-              </div>
-            </div>
-            {deal.bondBps > 0 ? (
-              <DemoActionButton
-                variant="outline"
-                onClick={() => setPreviewState('FUNDS_LOCKED')}
-                demoHint="UI preview — fast-forwards to both holds funded"
-              >
-                Simulate creator bond funding (demo)
-              </DemoActionButton>
-            ) : (
-              <p className="text-sm text-[#535353]">
-                This preview has no bond configured, so the deal locks after payment.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      ) : null}
-
       {activeState === 'FUNDS_LOCKED' ? (
-        <Card className="border-[#111111]">
-          <CardHeader className="border-b border-dashed border-[#DCDCD8] bg-[#F5F3FF]/60">
+        <Card>
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#FFF0E5]/70 rounded-t-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <Lock className="h-5 w-5 text-[#6D28D9] mt-0.5 shrink-0" aria-hidden="true" />
+                <Lock className="h-5 w-5 text-[#B33F16] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <CardTitle>
-                    Payment and bond locked (demo). {deal.creator.name} has until{' '}
+                    Payment secured. {deal.creator.name} has until{' '}
                     {formatShortDate(deal.deliveryDeadlineIso)} to deliver.
                   </CardTitle>
                   <CardDescription>
-                    The creator cannot walk away with the client’s payment without also losing the
-                    bond. Deliverables stay encrypted until release.
+                    Your escrow funds remain held until deliverables are uploaded and you review them.
                   </CardDescription>
                 </div>
               </div>
@@ -198,9 +138,9 @@ export function ClientStatusPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-4 text-sm">
-            <div className="flex items-center justify-between rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-4">
-              <span className="text-[#535353]">Client payment held (demo)</span>
-              <Money amountUsdCents={fees.buyerTotalDueCents} className="text-lg font-semibold text-[#6D28D9]" />
+            <div className="flex items-center justify-between rounded-xl bg-[#F8F7F4] border border-[#CBC3B7] p-4">
+              <span className="text-[#574E47]">Held in escrow (demo)</span>
+              <Money amountUsdCents={deal.amountUsdCents} className="text-lg font-semibold text-[#B33F16]" />
             </div>
             <DemoActionButton
               variant="outline"
@@ -213,12 +153,48 @@ export function ClientStatusPage() {
         </Card>
       ) : null}
 
-      {activeState === 'DELIVERED' ? (
-        <Card className="border-[#111111]">
-          <CardHeader className="border-b border-dashed border-[#DCDCD8] bg-[#F5F3FF]/60">
+      {activeState === 'AWAITING_BOND' ? (
+        <Card>
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#FFF0E5]/70 rounded-t-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <PackageCheck className="h-5 w-5 text-[#6D28D9] mt-0.5 shrink-0" aria-hidden="true" />
+                <AlertTriangle className="h-5 w-5 text-[#9A3412] mt-0.5 shrink-0" aria-hidden="true" />
+                <div>
+                  <CardTitle>
+                    Client payment is held. {deal.creator.name} must fund the delivery bond.
+                  </CardTitle>
+                  <CardDescription>
+                    A second hold invoice locks {(deal.bondBps / 100).toFixed(0)}% of the deal as a
+                    performance bond. The buyer hold covers the checkout total; the bond is funded
+                    separately and never inflates it.
+                  </CardDescription>
+                </div>
+              </div>
+              <StateBadge state="AWAITING_BOND" />
+            </div>
+          </CardHeader>
+          <CardContent className="pt-5 space-y-4 text-sm">
+            <div className="flex items-center justify-between rounded-xl bg-[#F8F7F4] border border-[#CBC3B7] p-4">
+              <span className="text-[#574E47]">Buyer escrow held (demo)</span>
+              <Money amountUsdCents={fees.buyerTotalDueCents} className="text-lg font-semibold text-[#B33F16]" />
+            </div>
+            <DemoActionButton
+              variant="outline"
+              onClick={() => setPreviewState('FUNDS_LOCKED')}
+              demoHint="UI preview — fast-forwards to FUNDS_LOCKED once the creator funds the bond"
+            >
+              Simulate creator bond funding (demo)
+            </DemoActionButton>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {activeState === 'DELIVERED' ? (
+        <Card>
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#FFF4CC]/60 rounded-t-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <PackageCheck className="h-5 w-5 text-[#9A5B00] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <CardTitle>Work delivered. You have 48 hours to review.</CardTitle>
                   <CardDescription>
@@ -237,12 +213,12 @@ export function ClientStatusPage() {
                 deliveryKeyState={deal.deliveryKeyState}
               />
             ) : (
-              <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-4 space-y-1.5 text-sm">
-                <p className="font-medium text-[#111111]">Encrypted deliverable (mock)</p>
-                <p className="font-mono-tabular text-xs text-[#6D28D9] break-all">
+              <div className="rounded-xl bg-[#F8F7F4] border border-[#CBC3B7] p-4 space-y-1.5 text-sm">
+                <p className="font-medium text-[#14100E]">Deliverable package (mock)</p>
+                <p className="font-mono-tabular text-xs text-[#B33F16] break-all">
                   https://demo.holdly.test/files/deliverable-handoff
                 </p>
-                <p className="text-xs text-[#535353]">
+                <p className="text-xs text-[#574E47]">
                   Uploaded final files and source exports for 48-hour inspection.
                 </p>
               </div>
@@ -255,7 +231,7 @@ export function ClientStatusPage() {
                 onClick={() => setPreviewState('RELEASED')}
                 demoHint="UI preview — updates URL to ?preview=RELEASED"
               >
-                Approve &amp; release (demo)
+                Approve &amp; release
               </DemoActionButton>
               <DemoActionButton
                 variant="outline"
@@ -263,7 +239,7 @@ export function ClientStatusPage() {
                 onClick={() => setPreviewState('DISPUTED')}
                 demoHint="UI preview — updates URL to ?preview=DISPUTED"
               >
-                Open dispute (demo)
+                Open dispute
               </DemoActionButton>
             </div>
           </CardContent>
@@ -271,13 +247,13 @@ export function ClientStatusPage() {
       ) : null}
 
       {activeState === 'RELEASED' ? (
-        <Card className="border-[#059669]">
-          <CardHeader className="border-b border-dashed border-[#DCDCD8] bg-[#ECFDF5]/60">
+        <Card className="border-[#146C43]">
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#E7F6EE]/70 rounded-t-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <CheckCircle2 className="h-5 w-5 text-[#059669] mt-0.5 shrink-0" aria-hidden="true" />
+                <CheckCircle2 className="h-5 w-5 text-[#146C43] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
-                  <CardTitle>Release preview — deal complete</CardTitle>
+                  <CardTitle>Payment released — deal complete</CardTitle>
                   <CardDescription>
                     Approved by {deal.buyer.name}. {deal.creator.name} received{' '}
                     <Money amountUsdCents={fees.creatorNetAfterEscrowCents} className="inline font-medium" />{' '}
@@ -289,22 +265,18 @@ export function ClientStatusPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-4">
-            <FeeBreakdown
-              grossUsdCents={deal.amountUsdCents}
-              mode="buyer"
-              buyerTotalLabel="Client total paid (demo)"
-            />
+            <FeeBreakdown grossUsdCents={deal.amountUsdCents} mode="buyer" />
 
-            <div className="border-t border-dashed border-[#DCDCD8] pt-4 space-y-1.5">
-              <p className="text-xs font-medium text-[#111111]">Demo transaction hash — not on-chain.</p>
-              <p className="font-mono-tabular text-xs text-[#535353] break-all bg-[#F5F5F5] border border-[#DCDCD8] rounded-[2px] px-3 py-2">
+            <div className="border-t border-dashed border-[#DDD7CE] pt-4 space-y-1.5">
+              <p className="text-xs font-medium text-[#14100E]">Demo transaction hash — not on-chain.</p>
+              <p className="font-mono-tabular text-xs text-[#574E47] break-all bg-[#F8F7F4] border border-[#CBC3B7] rounded-xl px-3 py-2">
                 {demoTxHash}
               </p>
             </div>
 
             <Link to={`/deals/${deal.id}/receipt?preview=RELEASED`} className={buttonClasses('outline', 'md')}>
               <Receipt className="h-4 w-4" aria-hidden="true" />
-              <span>Open printable demo receipt</span>
+              <span>Open printable receipt</span>
             </Link>
           </CardContent>
         </Card>
@@ -312,37 +284,37 @@ export function ClientStatusPage() {
 
       {activeState === 'DISPUTED' ? (
         <Card className="border-[#DC2626]">
-          <CardHeader className="border-b border-dashed border-[#DCDCD8] bg-[#FEF2F2]/60">
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#FEE2E2]/65 rounded-t-2xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="h-5 w-5 text-[#DC2626] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
-                  <CardTitle>Dispute preview — release paused</CardTitle>
+                  <CardTitle>Dispute under review — funds stay locked</CardTitle>
                   <CardDescription>
                     {deal.disputeReason ??
-                      'This preview shows the dispute state. Release and refund actions are paused until the dispute is resolved.'}
+                      'Holdly is reviewing the project scope and submitted files. No release or refund actions are available during review.'}
                   </CardDescription>
                 </div>
               </div>
               <StateBadge state="DISPUTED" />
             </div>
           </CardHeader>
-          <CardContent className="pt-5 text-sm text-[#535353]">
-            Both parties can view the deal timeline below while the dispute is active.
+          <CardContent className="pt-5 text-sm text-[#574E47]">
+            Both parties can view the deal timeline below while review is active.
           </CardContent>
         </Card>
       ) : null}
 
       {activeState === 'REFUNDED' ? (
         <Card>
-          <CardHeader className="border-b border-dashed border-[#DCDCD8]">
+          <CardHeader className="border-b border-dashed border-[#DDD7CE]">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <RotateCcw className="h-5 w-5 text-[#535353] mt-0.5 shrink-0" aria-hidden="true" />
+                <RotateCcw className="h-5 w-5 text-[#574E47] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
-                  <CardTitle>Refund preview — full checkout amount returned to client</CardTitle>
+                  <CardTitle>Refund receipt — funds returned to client</CardTitle>
                   <CardDescription>
-                    {deal.closedReason ?? 'Hold deadline elapsed without release; the hold was cancelled and the full checkout amount returned (demo).'}
+                    {deal.closedReason ?? 'Delivery deadline elapsed; held funds were returned (demo).'}
                   </CardDescription>
                 </div>
               </div>
@@ -350,11 +322,7 @@ export function ClientStatusPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-4">
-            <FeeBreakdown
-              grossUsdCents={deal.amountUsdCents}
-              mode="buyer"
-              buyerTotalLabel="Client total refunded (demo)"
-            />
+            <FeeBreakdown grossUsdCents={deal.amountUsdCents} mode="buyer" />
             <Link to={`/deals/${deal.id}/receipt?preview=REFUNDED`} className={buttonClasses('outline', 'sm')}>
               View refund receipt
             </Link>
@@ -364,10 +332,10 @@ export function ClientStatusPage() {
 
       {activeState === 'EXPIRED' ? (
         <Card>
-          <CardHeader className="border-b border-dashed border-[#DCDCD8]">
+          <CardHeader className="border-b border-dashed border-[#DDD7CE]">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <Hourglass className="h-5 w-5 text-[#535353] mt-0.5 shrink-0" aria-hidden="true" />
+                <Hourglass className="h-5 w-5 text-[#574E47] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <CardTitle>Link closed — payment window expired</CardTitle>
                   <CardDescription>
@@ -379,28 +347,16 @@ export function ClientStatusPage() {
               <StateBadge state="EXPIRED" />
             </div>
           </CardHeader>
-          <CardContent className="pt-5 flex items-center gap-2 text-xs text-[#535353]">
+          <CardContent className="pt-5 flex items-center gap-2 text-xs text-[#574E47]">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Original deadline: {formatShortDate(deal.deliveryDeadlineIso)}</span>
           </CardContent>
         </Card>
       ) : null}
 
-      {activeState !== 'DRAFT' && activeState !== 'AWAITING_PAYMENT' && activeState !== 'EXPIRED' ? (
-        <BondPanel
-          grossUsdCents={deal.amountUsdCents}
-          bondBps={deal.bondBps}
-          bondState={activeState === 'RELEASED' ? 'RETURNED' : deal.bondState}
-          bondInvoiceState={deal.bondInvoiceState}
-          bondFundingDeadlineIso={deal.bondFundingDeadlineIso}
-          deliveryKeyCommitment={deal.deliveryKeyCommitment}
-          deliveryKeyState={activeState === 'RELEASED' ? 'REVEALED' : deal.deliveryKeyState}
-        />
-      ) : null}
-
       {/* Timeline */}
       <Card>
-        <CardHeader className="border-b border-dashed border-[#DCDCD8]">
+        <CardHeader className="border-b border-dashed border-[#DDD7CE]">
           <CardTitle>Activity timeline</CardTitle>
         </CardHeader>
         <CardContent className="pt-5">

@@ -10,7 +10,12 @@ interface CopyLinkProps {
   className?: string;
 }
 
-export function CopyLink({ url, label = 'Shareable client deal link', hint, className }: CopyLinkProps) {
+export function CopyLink({
+  url,
+  label = 'Shareable client deal link',
+  hint,
+  className,
+}: CopyLinkProps) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -27,17 +32,19 @@ export function CopyLink({ url, label = 'Shareable client deal link', hint, clas
   return (
     <div className={cn('space-y-2', className)}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353]">{label}</span>
-        {hint ? <span className="text-xs text-[#737373]">{hint}</span> : null}
+        <span className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
+          {label}
+        </span>
+        {hint ? <span className="text-xs text-[#574E47]">{hint}</span> : null}
       </div>
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8]">
-        <code className="flex-1 px-2 py-1 text-xs font-mono-tabular text-[#111111] truncate select-all">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-xl bg-[#F8F7F4] border border-[#CBC3B7]">
+        <code className="flex-1 px-2.5 py-1 text-xs font-mono-tabular text-[#14100E] truncate select-all">
           {url}
         </code>
         <Button type="button" variant="outline" size="sm" onClick={handleCopy}>
           {copied ? (
             <>
-              <Check className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-[#146C43]" aria-hidden="true" />
               <span>Copied</span>
             </>
           ) : (

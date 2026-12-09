@@ -26,7 +26,7 @@ export function Money({
     <span className={cn('inline-flex flex-col', className)}>
       <span className="font-mono-tabular tracking-tight">{formattedUsd}</span>
       {showRusd ? (
-        <span className={cn('text-xs font-mono-tabular text-[#535353]', rusdClassName)}>
+        <span className={cn('text-xs font-mono-tabular text-[#574E47]', rusdClassName)}>
           {formatRusdFromBaseUnits(resolvedRusdUnits)}
           {showConversionNote ? ` · ${DEMO_CONVERSION_LABEL}` : ''}
         </span>

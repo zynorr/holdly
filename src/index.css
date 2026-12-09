@@ -1,18 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --holdly-canvas: #F5F5F5;
+  --holdly-canvas: #F8F7F4;
   --holdly-surface: #FFFFFF;
-  --holdly-recessed: #EBEBE8;
-  --holdly-ink: #111111;
-  --holdly-muted: #535353;
-  --holdly-subtle: #737373;
-  --holdly-accent: #6D28D9;
-  --holdly-accent-hover: #5B21B6;
-  --holdly-green: #059669;
-  --holdly-amber: #D97706;
+  --holdly-recessed: #EFECE6;
+  --holdly-espresso: #1C1714;
+  --holdly-ink: #14100E;
+  --holdly-muted: #574E47;
+  --holdly-subtle: #6E645C;
+  --holdly-gold: #FFC83D;
+  --holdly-gold-hover: #F2B718;
+  --holdly-copper: #B33F16;
+  --holdly-apricot: #FF9F68;
+  --holdly-green: #146C43;
+  --holdly-amber: #B45309;
   --holdly-danger: #DC2626;
-  --holdly-border: #DCDCD8;
+  --holdly-border: #DDD7CE;
 }
 
 @layer base {
@@ -22,6 +25,13 @@
     font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 
   body {
@@ -30,6 +40,11 @@
     margin: 0;
     min-height: 100vh;
     overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: #FFC83D;
+    color: #14100E;
   }
 
   button,
@@ -41,16 +56,9 @@
   }
 }
 
-/* Monumental condensed editorial display face inspired by Swiss architectural posters */
-.font-condensed {
-  font-family: "Anton", Impact, "Arial Narrow", sans-serif;
-  letter-spacing: 0.01em;
-  line-height: 0.94;
-}
-
 .font-display {
-  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  letter-spacing: -0.028em;
+  font-family: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.03em;
 }
 
 .font-mono-tabular {
@@ -63,23 +71,47 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Continuous 4-column architectural vertical hairlines matching gallery grid */
-.holdly-arch-grid {
-  background-image: linear-gradient(
-    to right,
-    rgba(17, 17, 17, 0.065) 1px,
-    transparent 1px
-  );
-  background-size: 25% 100%;
+/* Signature tactile borders and crisp drop shadows */
+.holdly-card {
+  background-color: #FFFFFF;
+  border: 1.5px solid #14100E;
+  border-radius: 1.25rem;
+  box-shadow: 0 4px 0 #14100E;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.holdly-card-shadow {
-  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.03);
+.holdly-card-soft {
+  background-color: #FFFFFF;
+  border: 1px solid #DDD7CE;
+  border-radius: 1.25rem;
+  box-shadow: 0 2px 10px rgba(20, 16, 14, 0.04);
+}
+
+.holdly-polaroid {
+  background-color: #FFFFFF;
+  border: 2px solid #14100E;
+  border-radius: 1.15rem;
+  box-shadow: 4px 5px 0 #14100E;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Warm Espresso Noir & Radiant Marigold backdrop patterns */
+.holdly-dark-pattern {
+  background-color: #1C1714;
+  background-image: radial-gradient(circle at 18% 22%, rgba(255, 200, 61, 0.1) 0%, transparent 34%),
+    radial-gradient(circle at 82% 78%, rgba(179, 63, 22, 0.16) 0%, transparent 38%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.03) 0%, transparent 48%);
+}
+
+.holdly-accent-pattern {
+  background-color: #FFC83D;
+  background-image: radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.42) 0%, transparent 34%),
+    radial-gradient(circle at 85% 75%, rgba(242, 183, 24, 0.72) 0%, transparent 40%);
 }
 
 .ledger-leader {
   flex: 1 1 auto;
-  border-bottom: 1px dotted #C8C8C4;
+  border-bottom: 1px dotted #CBC3B7;
   margin: 0 0.65rem;
   transform: translateY(-0.28rem);
   min-width: 1rem;
@@ -89,7 +121,7 @@
   body {
     background: #FFFFFF !important;
     background-image: none !important;
-    color: #111111 !important;
+    color: #14100E !important;
   }
 
   .no-print {
@@ -97,7 +129,7 @@
   }
 
   .print-receipt {
-    border: 1px solid #111111 !important;
+    border: 1.5px solid #14100E !important;
     box-shadow: none !important;
     margin: 0 !important;
     max-width: 100% !important;

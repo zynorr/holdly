@@ -1,4 +1,4 @@
-import { Check, CircleDot, Clock, AlertTriangle, RotateCcw, Hourglass } from 'lucide-react';
+import { AlertTriangle, Check, CircleDot, Clock, Hourglass, RotateCcw } from 'lucide-react';
 import type { DealState } from '../../features/deals/types';
 import { cn } from '../../lib/utils';
 
@@ -25,7 +25,7 @@ export function CustodyStepper({ state, bondBps = 0, className }: CustodyStepper
             icon: AlertTriangle,
             title: 'Dispute pause active — payment and bond remain locked',
             detail: 'Release and refund actions are paused while the dispute is reviewed.',
-            tone: 'bg-[#FEF2F2] border-[#DC2626]/40 text-[#B91C1C]',
+            tone: 'bg-[#FEE2E2] border-[#DC2626] text-[#991B1B]',
           }
         : state === 'REFUNDED'
           ? {
@@ -34,18 +34,18 @@ export function CustodyStepper({ state, bondBps = 0, className }: CustodyStepper
               detail: bondRequired
                 ? 'The buyer hold was cancelled. A missed delivery deadline also pays the creator’s bond to the client (demo).'
                 : 'The hold was cancelled and the full checkout amount returned to the client (demo).',
-              tone: 'bg-[#EBEBE8] border-[#C8C8C4] text-[#111111]',
+              tone: 'bg-[#EFECE6] border-[#14100E] text-[#14100E]',
             }
           : {
               icon: Hourglass,
               title: 'Payment link expired before funding',
               detail: 'No client funds or bond were held on this link.',
-              tone: 'bg-[#F5F5F5] border-[#DCDCD8] text-[#535353]',
+              tone: 'bg-[#F8F7F4] border-[#CBC3B7] text-[#574E47]',
             };
     const Icon = meta.icon;
 
     return (
-      <div className={cn('rounded-[2px] border p-4 flex items-start gap-3', meta.tone, className)}>
+      <div className={cn('rounded-2xl border-[1.5px] p-4 flex items-start gap-3', meta.tone, className)}>
         <Icon className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           <p className="text-sm font-semibold">{meta.title}</p>
@@ -94,7 +94,7 @@ export function CustodyStepper({ state, bondBps = 0, className }: CustodyStepper
   return (
     <div
       className={cn(
-        'rounded-[2px] bg-white border border-[#DCDCD8] px-5 py-4 holdly-card-shadow',
+        'rounded-2xl bg-white border-[1.5px] border-[#14100E] shadow-[0_3px_0_#14100E] px-5 py-4',
         className,
       )}
     >
@@ -112,12 +112,12 @@ export function CustodyStepper({ state, bondBps = 0, className }: CustodyStepper
             <li key={step.key} className="flex items-start gap-3">
               <div
                 className={cn(
-                  'h-7 w-7 rounded-[2px] border flex items-center justify-center shrink-0 mt-0.5',
+                  'h-7 w-7 rounded-lg border-[1.5px] flex items-center justify-center shrink-0 mt-0.5',
                   isDone
-                    ? 'bg-[#111111] border-[#111111] text-white'
+                    ? 'bg-[#FFC83D] border-[#14100E] text-[#14100E]'
                     : isCurrent
-                      ? 'bg-[#FFFBEB] border-[#D97706] text-[#B45309]'
-                      : 'bg-[#EBEBE8] border-[#DCDCD8] text-[#737373]',
+                      ? 'bg-[#FFF0E5] border-[#B33F16] text-[#9A3412]'
+                      : 'bg-[#EFECE6] border-[#CBC3B7] text-[#6E645C]',
                 )}
               >
                 {isDone ? (
@@ -132,12 +132,12 @@ export function CustodyStepper({ state, bondBps = 0, className }: CustodyStepper
                 <p
                   className={cn(
                     'text-sm font-semibold leading-snug',
-                    isDone || isCurrent ? 'text-[#111111]' : 'text-[#737373]',
+                    isDone || isCurrent ? 'text-[#14100E]' : 'text-[#6E645C]',
                   )}
                 >
                   {step.label}
                 </p>
-                <p className="text-xs text-[#535353] mt-0.5">{step.caption}</p>
+                <p className="text-xs text-[#574E47] mt-0.5">{step.caption}</p>
               </div>
             </li>
           );

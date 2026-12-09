@@ -15,11 +15,11 @@ export function DemoActionButton({
   ...props
 }: DemoActionButtonProps) {
   return (
-    <div className={cn('inline-flex flex-col items-start gap-1', wrapperClassName)}>
+    <div className={cn('inline-flex flex-col items-start gap-1.5', wrapperClassName)}>
       <Button className={className} {...props}>
         {children}
       </Button>
-      <span className="text-xs font-mono-tabular text-[#535353] leading-normal">{demoHint}</span>
+      <span className="text-xs font-mono-tabular text-[#574E47] leading-normal">{demoHint}</span>
     </div>
   );
 }

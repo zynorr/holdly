@@ -17,14 +17,14 @@ import { ReceiptPage } from './pages/ReceiptPage';
 function NotFoundPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 space-y-5">
-      <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#535353]">
-        [404 · Route unavailable]
+      <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#574E47]">
+        404 · Route unavailable
       </p>
-      <h1 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111]">
+      <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-[#14100E]">
         Page not found
       </h1>
-      <p className="text-sm text-[#535353] leading-relaxed">
-        That Holdly preview route does not exist. Jump back to the landing page or open the 9-state
+      <p className="text-sm text-[#574E47] leading-relaxed">
+        That Holdly preview route does not exist. Jump back to the landing page or open the 8-state
         demo gallery.
       </p>
       <div className="flex flex-wrap gap-3">

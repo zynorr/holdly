@@ -1,19 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Info, ShieldCheck } from 'lucide-react';
-import { BondPanel } from '../components/holdly/BondPanel';
+import { ArrowLeft, CheckCircle2, Info } from 'lucide-react';
 import { CopyLink } from '../components/holdly/CopyLink';
 import { DemoActionButton } from '../components/holdly/DemoActionButton';
 import { FeeBreakdown } from '../components/holdly/FeeBreakdown';
 import { buttonClasses } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Input, Textarea } from '../components/ui/input';
-import {
-  BOND_BPS_PRESETS,
-  DEFAULT_BOND_BPS,
-  calculateBondAmountCents,
-  calculateVaultTotals,
-} from '../features/deals/bond';
 import {
   DEFAULT_DELIVERY_DAYS,
   getDemoAppUrl,
@@ -22,12 +15,10 @@ import {
   REVIEW_WINDOW_HOURS,
 } from '../features/deals/constants';
 import {
-  formatUsdFromCents,
   parseUsdInputToCents,
   validateNewDealInput,
   type NewDealValidationErrors,
 } from '../features/deals/money';
-import { cn } from '../lib/utils';
 
 export function CreateDealPage() {
   const [title, setTitle] = useState('Brand identity for Northstar Studio');
@@ -38,13 +29,11 @@ export function CreateDealPage() {
   const [clientEmail, setClientEmail] = useState('hannah@northstar.example');
   const [amountUsd, setAmountUsd] = useState('750');
   const [deliveryDays, setDeliveryDays] = useState(String(DEFAULT_DELIVERY_DAYS));
-  const [bondBps, setBondBps] = useState<number>(DEFAULT_BOND_BPS);
   const [errors, setErrors] = useState<NewDealValidationErrors>({});
   const [createdPreview, setCreatedPreview] = useState<{
     title: string;
     amountCents: number;
     link: string;
-    bondCents: number;
   } | null>(null);
 
   const liveAmountCents = useMemo(() => {
@@ -55,11 +44,6 @@ export function CreateDealPage() {
   const isOutsideRecommendedRange =
     liveAmountCents > 0 &&
     (liveAmountCents < RECOMMENDED_MIN_USD_CENTS || liveAmountCents > RECOMMENDED_MAX_USD_CENTS);
-
-  const vaultTotals = useMemo(
-    () => calculateVaultTotals(liveAmountCents, bondBps),
-    [liveAmountCents, bondBps],
-  );
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -85,45 +69,41 @@ export function CreateDealPage() {
       title: title.trim(),
       amountCents: validation.parsedAmountCents,
       link: demoUrl,
-      bondCents: vaultTotals.bondAmountCents,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-6">
-      <div className="border-b border-[#DCDCD8] pb-6">
+      <div className="border-b border-[#DDD7CE] pb-6">
         <Link
           to="/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353] hover:text-[#111111]"
+          className="inline-flex items-center gap-1.5 text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47] hover:text-[#14100E]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Back to dashboard</span>
         </Link>
-        <h1 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111] mt-3">
-          Create a demo deal link
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E] mt-3">
+          Create a deal link
         </h1>
-        <p className="text-sm text-[#535353] mt-2">
-          Scope deliverables, delivery timeline, and fee breakdown. No invoice is created in this
-          UI preview.
+        <p className="text-sm text-[#574E47] mt-2">
+          Scope deliverables, delivery timeline, and fee breakdown. No live invoice is created in
+          this UI preview.
         </p>
       </div>
 
       {createdPreview ? (
-        <Card className="border-[#111111]">
-          <CardHeader className="border-b border-dashed border-[#DCDCD8]">
+        <Card>
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#E7F6EE]/70 rounded-t-2xl">
             <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-5 w-5 text-[#059669] mt-0.5 shrink-0" aria-hidden="true" />
+              <CheckCircle2 className="h-5 w-5 text-[#146C43] mt-0.5 shrink-0" aria-hidden="true" />
               <div>
-                <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] font-semibold text-[#059669]">
-                  [UI preview — no invoice was created]
+                <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] font-semibold text-[#146C43]">
+                  UI preview — no invoice was created
                 </p>
                 <CardTitle className="mt-1">Demo deal link ready: {createdPreview.title}</CardTitle>
                 <CardDescription>
                   Share this placeholder link with your client to preview the checkout experience.
-                  The creator bond is{' '}
-                  {formatUsdFromCents(createdPreview.bondCents)} ({(bondBps / 100).toFixed(0)}%),
-                  held separately from the client total.
                 </CardDescription>
               </div>
             </div>
@@ -132,12 +112,12 @@ export function CreateDealPage() {
             <CopyLink
               url={createdPreview.link}
               label="Placeholder client deal link"
-              hint="UI preview — no invoice will be created"
+              hint="UI preview only"
             />
 
             <div className="flex flex-wrap items-center gap-3">
-              <Link to="/d/tok-fjord-await" className={buttonClasses('secondary', 'md')}>
-                Open sample client view
+              <Link to="/d/tok-fjord-await" className={buttonClasses('primary', 'md')}>
+                Open public client view
               </Link>
               <button
                 type="button"
@@ -156,7 +136,7 @@ export function CreateDealPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <Card className="lg:col-span-7">
-          <CardHeader className="border-b border-dashed border-[#DCDCD8]">
+          <CardHeader className="border-b border-dashed border-[#DDD7CE]">
             <CardTitle>Project scope &amp; terms</CardTitle>
             <CardDescription>
               Default example is $750.00. Optimized for $300–$1,000 creative projects.
@@ -165,7 +145,7 @@ export function CreateDealPage() {
           <CardContent className="pt-6">
             <form onSubmit={handleSubmit} className="space-y-5" noValidate>
               <div className="space-y-1.5">
-                <label htmlFor="deal-title" className="block text-sm font-medium text-[#111111]">
+                <label htmlFor="deal-title" className="block text-sm font-medium text-[#14100E]">
                   Project title
                 </label>
                 <Input
@@ -182,7 +162,7 @@ export function CreateDealPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="deal-description" className="block text-sm font-medium text-[#111111]">
+                <label htmlFor="deal-description" className="block text-sm font-medium text-[#14100E]">
                   Deliverables description
                 </label>
                 <Textarea
@@ -200,7 +180,7 @@ export function CreateDealPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="deal-client-name" className="block text-sm font-medium text-[#111111]">
+                  <label htmlFor="deal-client-name" className="block text-sm font-medium text-[#14100E]">
                     Client name
                   </label>
                   <Input
@@ -217,7 +197,7 @@ export function CreateDealPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="deal-client-email" className="block text-sm font-medium text-[#111111]">
+                  <label htmlFor="deal-client-email" className="block text-sm font-medium text-[#14100E]">
                     Client email
                   </label>
                   <Input
@@ -237,7 +217,7 @@ export function CreateDealPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <label htmlFor="deal-amount" className="block text-sm font-medium text-[#111111]">
+                  <label htmlFor="deal-amount" className="block text-sm font-medium text-[#14100E]">
                     Amount (USD)
                   </label>
                   <Input
@@ -255,7 +235,7 @@ export function CreateDealPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="deal-deadline" className="block text-sm font-medium text-[#111111]">
+                  <label htmlFor="deal-deadline" className="block text-sm font-medium text-[#14100E]">
                     Delivery deadline (days)
                   </label>
                   <Input
@@ -274,7 +254,7 @@ export function CreateDealPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="deal-review-window" className="block text-sm font-medium text-[#111111]">
+                  <label htmlFor="deal-review-window" className="block text-sm font-medium text-[#14100E]">
                     Review window
                   </label>
                   <Input
@@ -283,68 +263,14 @@ export function CreateDealPage() {
                     disabled
                     readOnly
                   />
-                  <p className="text-xs text-[#535353]">
+                  <p className="text-xs text-[#574E47]">
                     Fixed 48h client review window on all demo deals.
                   </p>
                 </div>
               </div>
 
-              <fieldset className="space-y-2">
-                <legend className="block text-sm font-medium text-[#111111]">
-                  Creator delivery bond
-                </legend>
-                <div
-                  className="grid grid-cols-3 gap-2"
-                  role="radiogroup"
-                  aria-label="Delivery bond percentage"
-                >
-                  {BOND_BPS_PRESETS.map((preset) => {
-                    const selected = bondBps === preset;
-                    return (
-                      <label
-                        key={preset}
-                        className={cn(
-                          'cursor-pointer rounded-[2px] border px-3 py-2.5 text-center transition-colors',
-                          selected
-                            ? 'border-[#111111] bg-[#111111] text-white'
-                            : 'border-[#DCDCD8] bg-white text-[#111111] hover:border-[#111111]',
-                        )}
-                      >
-                        <input
-                          type="radio"
-                          name="bond-bps"
-                          value={preset}
-                          checked={selected}
-                          onChange={() => setBondBps(preset)}
-                          className="sr-only"
-                        />
-                        <span className="block font-mono-tabular text-sm font-semibold">
-                          {(preset / 100).toFixed(0)}%
-                        </span>
-                        <span
-                          className={cn(
-                            'block text-xs font-mono-tabular mt-0.5',
-                            selected ? 'text-[#D4D4D4]' : 'text-[#535353]',
-                          )}
-                        >
-                          {formatUsdFromCents(calculateBondAmountCents(liveAmountCents, preset))}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-                <div className="rounded-[2px] bg-[#F5F3FF] border border-[#DDD6FE] px-3.5 py-3 text-xs text-[#5B21B6] flex items-start gap-2.5">
-                  <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="leading-relaxed">
-                    The bond is a second hold invoice funded by you, not added to the client’s
-                    checkout. Deliver on time and it returns to you; miss the deadline and the client
-                    receives {formatUsdFromCents(vaultTotals.buyerRefundPlusBondCents)} back in total.
-                  </p>
-                </div>
-              </fieldset>
-
-              <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-3.5 flex items-start gap-2.5 text-xs text-[#535353]">
-                <Info className="h-4 w-4 text-[#6D28D9] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="rounded-xl bg-[#F8F7F4] border border-[#CBC3B7] p-3.5 flex items-start gap-2.5 text-xs text-[#574E47]">
+                <Info className="h-4 w-4 text-[#B33F16] shrink-0 mt-0.5" aria-hidden="true" />
                 <p>
                   {isOutsideRecommendedRange
                     ? 'Note: This demo is optimized for $300–$1,000 projects, though other positive amounts are still accepted.'
@@ -366,32 +292,21 @@ export function CreateDealPage() {
           </CardContent>
         </Card>
 
-        <div className="lg:col-span-5 space-y-4">
-          <Card className="overflow-hidden border-[#111111]">
-            <CardHeader className="bg-[#111111] text-white py-5">
-              <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#A3A3A3]">
-                [Demo fee preview]
-              </p>
-              <CardTitle className="text-white mt-0.5">Fee breakdown</CardTitle>
-              <CardDescription className="text-[#D4D4D4]">
-                Recalculates from your USD amount. All fees apply to the gross project amount.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <FeeBreakdown grossUsdCents={liveAmountCents} mode="full" includeCashout showAllocationBar />
-            </CardContent>
-          </Card>
-
-          <BondPanel
-            grossUsdCents={liveAmountCents}
-            bondBps={bondBps}
-            bondState="NONE"
-            bondInvoiceState={null}
-            bondFundingDeadlineIso={null}
-            deliveryKeyCommitment={null}
-            deliveryKeyState="PENDING"
-          />
-        </div>
+        <Card className="lg:col-span-5 overflow-hidden">
+          <CardHeader className="bg-[#1C1714] text-white py-5 border-b-[1.5px] border-[#14100E]">
+            <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#FFC83D]">
+              Live settlement preview
+            </p>
+            <CardTitle className="text-white mt-0.5">Live fee breakdown</CardTitle>
+            <CardDescription className="text-[#D8CEC2]">
+              Updates automatically from your USD amount. All basis points apply to the gross project
+              amount.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="pt-6">
+            <FeeBreakdown grossUsdCents={liveAmountCents} mode="full" includeCashout showAllocationBar />
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

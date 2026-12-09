@@ -23,13 +23,13 @@ export function LoginPage() {
 
   return (
     <div className="max-w-md mx-auto px-4 sm:px-6 py-12 md:py-16">
-      <Card className="border-[#111111]">
-        <CardHeader className="border-b border-[#DCDCD8]">
-          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#6D28D9]">
-            [UI preview — static mock sign-in]
+      <Card>
+        <CardHeader className="border-b border-[#DDD7CE]">
+          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#B33F16] font-semibold">
+            UI preview — static mock sign-in
           </p>
-          <h1 className="font-condensed uppercase text-4xl text-[#111111] mt-1">
-            Demo creator sign-in
+          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#14100E] mt-1">
+            Creator sign-in
           </h1>
           <CardDescription>
             Preview the creator dashboard as a fictional Nairobi creator. No account or session is
@@ -39,7 +39,7 @@ export function LoginPage() {
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div className="space-y-1.5">
-              <label htmlFor="login-name" className="block text-sm font-medium text-[#111111]">
+              <label htmlFor="login-name" className="block text-sm font-medium text-[#14100E]">
                 Creator name
               </label>
               <Input
@@ -51,7 +51,7 @@ export function LoginPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="login-email" className="block text-sm font-medium text-[#111111]">
+              <label htmlFor="login-email" className="block text-sm font-medium text-[#14100E]">
                 Creator email
               </label>
               <Input
@@ -83,7 +83,7 @@ export function LoginPage() {
 
               <Link
                 to="/"
-                className="text-center text-xs font-mono-tabular text-[#535353] hover:text-[#111111] underline-offset-4 hover:underline"
+                className="text-center text-xs font-mono-tabular text-[#574E47] hover:text-[#14100E] underline-offset-4 hover:underline"
               >
                 Back to overview
               </Link>

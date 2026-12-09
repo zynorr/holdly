@@ -7,7 +7,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
       <input
         ref={ref}
         className={cn(
-          'w-full h-11 px-3.5 rounded-[2px] bg-white border border-[#DCDCD8] text-sm text-[#111111] placeholder:text-[#6E6E6A] transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#111111] focus-visible:border-[#111111] disabled:bg-[#EBEBE8] disabled:text-[#535353] disabled:cursor-not-allowed',
+          'w-full h-11 px-4 rounded-xl bg-white border-[1.5px] border-[#CBC3B7] text-sm text-[#14100E] placeholder:text-[#6E645C] transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#14100E] focus-visible:border-[#14100E] disabled:bg-[#EFECE6] disabled:text-[#574E47] disabled:cursor-not-allowed',
           className,
         )}
         {...props}
@@ -17,18 +17,19 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 );
 Input.displayName = 'Input';
 
-export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  ({ className, ...props }, ref) => {
-    return (
-      <textarea
-        ref={ref}
-        className={cn(
-          'w-full min-h-[96px] p-3.5 rounded-[2px] bg-white border border-[#DCDCD8] text-sm text-[#111111] placeholder:text-[#6E6E6A] transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#111111] focus-visible:border-[#111111] disabled:bg-[#EBEBE8] disabled:text-[#535353]',
-          className,
-        )}
-        {...props}
-      />
-    );
-  },
-);
+export const Textarea = React.forwardRef<
+  HTMLTextAreaElement,
+  React.TextareaHTMLAttributes<HTMLTextAreaElement>
+>(({ className, ...props }, ref) => {
+  return (
+    <textarea
+      ref={ref}
+      className={cn(
+        'w-full min-h-[96px] p-4 rounded-xl bg-white border-[1.5px] border-[#CBC3B7] text-sm text-[#14100E] placeholder:text-[#6E645C] transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#14100E] focus-visible:border-[#14100E] disabled:bg-[#EFECE6] disabled:text-[#574E47]',
+        className,
+      )}
+      {...props}
+    />
+  );
+});
 Textarea.displayName = 'Textarea';

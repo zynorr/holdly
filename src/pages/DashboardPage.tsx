@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, Plus, Search } from 'lucide-react';
 import { EmptyState } from '../components/holdly/EmptyState';
 import { Money } from '../components/holdly/Money';
@@ -43,6 +44,7 @@ export function DashboardPage() {
   const [filter, setFilter] = useState<FilterGroup>('ALL');
   const [query, setQuery] = useState('');
   const [showEmptyPreview, setShowEmptyPreview] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
 
   // TODO(integration): Fetch authenticated creator deals from PostgreSQL after Gate 0.
   const allDeals: readonly Deal[] = showEmptyPreview ? [] : MOCK_DEALS;
@@ -71,12 +73,12 @@ export function DashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#DCDCD8] pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#DDD7CE] pb-6">
         <div className="space-y-1.5">
-          <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#535353]">
-            [Creator workspace · Wanjiku Kamau (Nairobi) · UI preview]
+          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
+            Creator workspace · Wanjiku Kamau (Nairobi) · UI preview
           </p>
-          <h1 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111]">
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E]">
             Escrow deals
           </h1>
         </div>
@@ -84,54 +86,54 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={() => setShowEmptyPreview((prev) => !prev)}
-            className="text-xs font-mono-tabular uppercase tracking-[0.04em] px-3.5 h-10 rounded-[2px] border border-[#DCDCD8] bg-white text-[#535353] hover:text-[#111111] hover:border-[#111111] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+            className={buttonClasses('outline', 'sm')}
           >
             {showEmptyPreview ? 'Show mock deals' : 'Preview empty state'}
           </button>
           <Link to="/deals/new" className={buttonClasses('primary', 'md')}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Create demo deal</span>
+            <span>Create deal</span>
           </Link>
         </div>
       </div>
 
-      {/* Unified 3-cell Escrow Summary Ledger */}
-      <div className="rounded-[2px] bg-white border border-[#111111] holdly-card-shadow grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DCDCD8] overflow-hidden">
+      {/* Unified 3-cell Vault Summary Ledger */}
+      <div className="holdly-card grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DDD7CE] overflow-hidden">
         <div className="p-6 space-y-1.5">
-          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353]">
-            [Held now]
+          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
+            Held now
           </p>
           <Money
             amountUsdCents={summary.heldNowUsdCents}
-            className="text-3xl leading-tight font-bold text-[#6D28D9]"
+            className="text-3xl leading-tight font-bold text-[#B33F16]"
           />
-          <p className="text-[13px] text-[#535353]">
+          <p className="text-[13px] text-[#574E47]">
             {summary.heldCount} {summary.heldCount === 1 ? 'deal' : 'deals'} in escrow or review
           </p>
         </div>
 
         <div className="p-6 space-y-1.5">
-          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353]">
-            [Released]
+          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
+            Released
           </p>
           <Money
             amountUsdCents={summary.releasedUsdCents}
-            className="text-3xl leading-tight font-bold text-[#059669]"
+            className="text-3xl leading-tight font-bold text-[#146C43]"
           />
-          <p className="text-[13px] text-[#535353]">
-            {summary.releasedCount} {summary.releasedCount === 1 ? 'deal' : 'deals'} released in RUSD (net)
+          <p className="text-[13px] text-[#574E47]">
+            {summary.releasedCount} {summary.releasedCount === 1 ? 'deal' : 'deals'} paid out in RUSD (net)
           </p>
         </div>
 
         <div className="p-6 space-y-1.5">
-          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353]">
-            [Awaiting payment]
+          <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
+            Awaiting payment
           </p>
           <Money
             amountUsdCents={summary.awaitingPaymentUsdCents}
-            className="text-3xl leading-tight font-bold text-[#D97706]"
+            className="text-3xl leading-tight font-bold text-[#B45309]"
           />
-          <p className="text-[13px] text-[#535353]">
+          <p className="text-[13px] text-[#574E47]">
             {summary.awaitingCount} {summary.awaitingCount === 1 ? 'link' : 'links'} open for checkout
           </p>
         </div>
@@ -140,7 +142,7 @@ export function DashboardPage() {
       {/* Filter & search bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div
-          className="inline-flex items-center gap-1 p-1 rounded-[2px] bg-[#EBEBE8] border border-[#DCDCD8] self-start"
+          className="inline-flex items-center gap-1 p-1 rounded-full bg-[#EFECE6] border border-[#CBC3B7] self-start"
           role="group"
           aria-label="Filter deals"
         >
@@ -154,11 +156,21 @@ export function DashboardPage() {
                 onClick={() => setFilter(group)}
                 aria-pressed={active}
                 className={cn(
-                  'px-3 py-1.5 rounded-[2px] text-xs font-mono-tabular transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]',
-                  active ? 'bg-[#111111] text-white font-semibold' : 'text-[#535353] hover:text-[#111111]',
+                  'relative px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]',
+                  active
+                    ? 'text-[#FFC83D] font-semibold'
+                    : 'text-[#574E47] hover:text-[#14100E]',
                 )}
               >
-                {label}
+                {active ? (
+                  <motion.span
+                    layoutId={prefersReducedMotion ? undefined : 'dashboard-filter-pill'}
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-[#1C1714]"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="relative z-10">{label}</span>
               </button>
             );
           })}
@@ -166,7 +178,7 @@ export function DashboardPage() {
 
         <div className="relative w-full sm:w-72">
           <Search
-            className="h-4 w-4 text-[#535353] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="h-4 w-4 text-[#574E47] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <Input
@@ -175,7 +187,7 @@ export function DashboardPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by project or client"
             aria-label="Filter deals by project or client"
-            className="pl-9 h-9 text-xs"
+            className="pl-10 h-10 text-xs rounded-full"
           />
         </div>
       </div>
@@ -184,11 +196,11 @@ export function DashboardPage() {
       {allDeals.length === 0 ? (
         <EmptyState
           title="No deals yet"
-          description="Create your first demo escrow link to preview how payment is held before work starts. Amounts between $300 and $1,000 fit this demo best."
+          description="Create your first escrow link to lock client payment before starting work. Amounts between $300 and $1,000 fit this demo best."
           action={
             <Link to="/deals/new" className={buttonClasses('primary', 'md')}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Create demo deal</span>
+              <span>Create deal</span>
             </Link>
           }
         />
@@ -210,28 +222,28 @@ export function DashboardPage() {
           }
         />
       ) : (
-        <Card className="overflow-hidden border-[#111111]">
-          <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-6 py-3 bg-[#111111] border-b border-[#111111] text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#D4D4D4]">
+        <Card className="overflow-hidden">
+          <div className="hidden lg:grid lg:grid-cols-12 gap-4 px-6 py-3.5 bg-[#1C1714] border-b-[1.5px] border-[#14100E] text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#FFC83D]">
             <div className="col-span-5">Project &amp; Client</div>
             <div className="col-span-2">Status</div>
             <div className="col-span-2">Deadline</div>
             <div className="col-span-1 text-right">Amount</div>
             <div className="col-span-2 text-right">Next action</div>
           </div>
-          <div className="divide-y divide-[#DCDCD8]">
+          <div className="divide-y divide-[#DDD7CE]">
             {filteredDeals.map((deal) => (
               <div
                 key={deal.id}
-                className="p-4 sm:px-6 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-start lg:items-center hover:bg-[#F5F5F5] transition-colors"
+                className="p-4 sm:px-6 sm:py-4 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-start lg:items-center hover:bg-[#F8F7F4] transition-colors"
               >
                 <div className="lg:col-span-5 min-w-0 space-y-0.5">
                   <Link
                     to={`/deals/${deal.id}`}
-                    className="text-[15px] font-semibold text-[#111111] hover:text-[#6D28D9] hover:underline underline-offset-4 block truncate"
+                    className="text-[15px] font-semibold text-[#14100E] hover:text-[#B33F16] hover:underline underline-offset-4 block truncate"
                   >
                     {deal.title}
                   </Link>
-                  <p className="text-[13px] text-[#535353] truncate">
+                  <p className="text-[13px] text-[#574E47] truncate">
                     {deal.buyer.name} · {deal.category}
                   </p>
                 </div>
@@ -240,14 +252,14 @@ export function DashboardPage() {
                   <StateBadge state={deal.state} />
                 </div>
 
-                <div className="lg:col-span-2 text-[13px] font-mono-tabular text-[#535353]">
+                <div className="lg:col-span-2 text-[13px] font-mono-tabular text-[#574E47]">
                   {formatShortDate(deal.deliveryDeadlineIso)}
                 </div>
 
                 <div className="lg:col-span-1 lg:text-right">
                   <Money
                     amountUsdCents={deal.amountUsdCents}
-                    className="text-[15px] font-semibold text-[#111111]"
+                    className="text-[15px] font-semibold text-[#14100E]"
                   />
                 </div>
 
