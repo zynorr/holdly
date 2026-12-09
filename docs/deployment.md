@@ -2,7 +2,7 @@
 
 > **Status: not deployed.** There is no public URL, VPS, custom domain, CI/CD pipeline, or demo video. This document is a runbook for a future deployment; it does not describe a live environment.
 >
-> The project is a **testnet prototype**. Do not use it to move real money. The UI is mock data, the API is a scaffold, and the Fiber integration is a manual single-hold spike. The dual-hold vault and encrypted delivery are implemented in the service layer but have not been run end-to-end.
+> The project is a **testnet prototype**. Do not use it to move real money. The UI is mock data, the API is a testnet scaffold with wired vault routes, and the Fiber integration is a manual single-hold spike. The dual-hold vault, API routes, worker, and encrypted delivery are implemented but have not been run end-to-end against PostgreSQL or live Fiber nodes.
 
 ---
 
@@ -11,7 +11,7 @@
 | Piece | State | Can be deployed? | Notes |
 |---|---|---|---|
 | React SPA | Working, mock data | **Yes** | Static build in `dist/`; needs SPA fallback. |
-| Express API | Scaffold | **Yes, with caveats** | Runs through `tsx`; no compiled server build. Only health and one Prisma-backed lookup. |
+| Express API | Testnet scaffold | **Yes, with caveats** | Runs through `tsx`; no compiled server build. Health, one lookup, and vault routes. The vault routes have not run against PostgreSQL. |
 | PostgreSQL schema | Defined; initial migration committed | **With setup** | Apply with `prisma migrate deploy` (or `prisma db push` for a disposable demo). |
 | Fiber merchant node | Manual testnet spike | **Testnet only** | Not called by the app except for a health check. RUSD leg unproven. |
 | Smart contracts | None | **N/A** | No Holdly contracts, ABIs, or deployment scripts exist. The RUSD UDT type script is an existing testnet asset, not a Holdly contract. |
@@ -58,7 +58,7 @@ Key points:
 
 - Serve the SPA and API on the **same site** (for example `app.example.com` and `app.example.com/api`) or add CORS. The API currently has **no CORS middleware**, so a cross-origin browser call will fail once the UI is wired to it.
 - Keep the Fiber RPC port off the public internet. The app’s default `FIBER_RPC_URL` is `http://127.0.0.1:8237`, and the spike binds RPC to localhost.
-- The dashed API → Fiber edge is a health check only. Invoice creation, settlement, and cancellation are **not implemented**.
+- The dashed API → Fiber edge now carries invoice RPC through the vault service and worker, but no live dual-hold has been executed. Treat it as unproven.
 
 ---
 
@@ -157,15 +157,28 @@ Options:
 
 ### Required environment
 
-The API needs no secret to start; `DATABASE_URL` is optional, and `FIBER_RPC_URL` defaults to localhost. A production API process typically sets:
+The API needs no secret to start; `DATABASE_URL` is optional for `/api/health`, and `FIBER_RPC_URL` defaults to localhost. The vault routes need a database, and the settle/cancel paths and worker need the preimage key. A production-shaped process typically sets:
 
 ```dotenv
 NODE_ENV=production
 PORT=3002
 DATABASE_URL=postgresql://holdly:...@db.internal:5432/holdly?schema=public
 FIBER_RPC_URL=http://fiber-merchant.internal:8237
+PREIMAGE_ENCRYPTION_KEY=<32-byte hex or base64>
+PREIMAGE_KEY_VERSION=v1
+VAULT_OPERATOR_TOKEN=<32-byte hex>
 LOG_LEVEL=info
 ```
+
+`VAULT_OPERATOR_TOKEN` gates release/refund/seize/bond-payout through the `x-holdly-operator-token` header. When it is unset those routes return `403`. The buyer/creator vault routes (payment-hold, bond-hold, delivery) are not authenticated yet.
+
+The reconcile worker is a second process:
+
+```bash
+npm run worker:reconcile
+```
+
+It polls every `RECONCILE_INTERVAL_MS` (default 30s). Run it under the same process manager with a restart policy; it must not run more than once per environment without a database-backed lock.
 
 `VITE_APP_URL` is a separate frontend build-time value; set it when building the SPA, not on the API server. There is no server `APP_URL` variable.
 
@@ -244,18 +257,26 @@ npx prisma db push
 
 ### Seed data
 
-There is no seed script. The frontend does not read the database. The only database-backed route is:
+There is no seed script. The frontend does not read the database. The database-backed routes are:
 
 ```text
-GET /api/public/deals/:publicId
+GET  /api/public/deals/:publicId
+GET  /api/deals/:publicId/vault
+POST /api/deals/:publicId/vault/payment-hold
+POST /api/deals/:publicId/vault/bond-hold
+POST /api/deals/:publicId/vault/delivery
+POST /api/deals/:publicId/vault/release        (operator)
+POST /api/deals/:publicId/vault/refund         (operator)
+POST /api/deals/:publicId/vault/seize          (operator)
+POST /api/deals/:publicId/vault/bond-payout    (operator)
 ```
 
-There is no `POST /api/deals`, so a fresh database has no deals and the route returns `404`. Insert a row manually if you need to demonstrate the lookup.
+There is no `POST /api/deals`, so a fresh database has no deals and every deal route returns `404`. Insert a row manually if you need to demonstrate a lookup. The operator routes require `VAULT_OPERATOR_TOKEN`; the delivery route requires `PREIMAGE_ENCRYPTION_KEY`.
 
 ### Backup and retention
 
 - Enable automated backups and point-in-time recovery if the database contains anything you care about.
-- The schema includes `LedgerEntry`, `AuditEvent`, `Preimage`, and `IdempotencyKey` models, but no code writes them yet. The new preimage service returns ciphertext to its caller and does not touch the `Preimage` table. Do not treat the presence of the tables as evidence that the accounting or audit trail is implemented.
+- The vault service now writes `Preimage`, `Delivery`, `LedgerEntry`, and `DealEvent` rows, but this has not been executed against a live database. `AuditEvent` and `IdempotencyKey` still have no writer. Do not treat the presence of the tables as evidence that the accounting or audit trail has been verified.
 
 ---
 
@@ -272,7 +293,7 @@ There is no `POST /api/deals`, so a fresh database has no deals and the route re
 
 ### What the app does
 
-Only `node_info` for `/api/health`. No HTTP route or worker creates, pays, settles, cancels, or polls invoices. `src/server/fiber/holdInvoice.ts` implements create/settle/cancel/inspect as an unwired service module; `src/server/fiber/preimage.ts` implements preimage generation and AES-256-GCM encryption. Neither is connected to a route, worker, or database write.
+`node_info` for `/api/health`. The vault routes and worker call `new_invoice`, `get_invoice`, `settle_invoice`, `cancel_invoice`, `send_payment`, and `list_channels` through `src/server/fiber/holdInvoice.ts`, and `preimage.ts` encrypts keys at rest. These paths are wired but have not been executed against a live node; no HTTP route or worker has completed a live dual-hold.
 
 ### Deployment rules
 

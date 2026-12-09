@@ -7,12 +7,15 @@ import {
   getInvoice,
   listChannels,
   newInvoice,
+  sendPayment,
   settleInvoice,
   type FiberChannel,
   type FiberInvoiceResult,
   type FiberNewInvoiceResult,
+  type FiberPaymentResult,
   type FiberScript,
   type NewInvoiceParams,
+  type SendPaymentParams,
 } from './client';
 import {
   FIBER_MAX_FINAL_EXPIRY_DELTA_MS,
@@ -39,6 +42,11 @@ export interface FiberGateway {
   listChannels(): Promise<FiberChannel[]>;
   settleInvoice(paymentHash: string, paymentPreimage: string): Promise<void>;
   cancelInvoice(paymentHash: string): Promise<FiberInvoiceResult>;
+  /**
+   * Second leg of a bond seizure: pay the buyer from the merchant node. It is
+   * optional so read-only and unit-test gateways do not need to implement it.
+   */
+  sendPayment?(params: SendPaymentParams): Promise<FiberPaymentResult>;
 }
 
 export const defaultFiberGateway: FiberGateway = {
@@ -47,6 +55,7 @@ export const defaultFiberGateway: FiberGateway = {
   listChannels,
   settleInvoice,
   cancelInvoice,
+  sendPayment,
 };
 
 export interface PreimageEncryptionConfig {
@@ -55,9 +64,9 @@ export interface PreimageEncryptionConfig {
 }
 
 /**
- * Reads the preimage encryption key for the future API/worker wiring. The
- * lifecycle functions take the key explicitly so tests can inject one without
- * touching `process.env`.
+ * Reads the preimage encryption key for the vault routes and reconcile worker.
+ * The lifecycle functions take the key explicitly so tests can inject one
+ * without touching `process.env`.
  *
  * Generate a key with:
  *   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"

@@ -1,6 +1,6 @@
 # Holdly Vault design
 
-> **Status:** implemented and unit-tested in the service layer; **not wired** to API routes, workers, or the UI's mock data. No dual-hold or encrypted-delivery flow has been executed against live Fiber nodes. Testnet only. No real money moves.
+> **Status:** implemented and unit-tested in the service layer, and **wired** to testnet API routes and a polling reconcile worker (`src/server/deals/vaultService.ts`, `vaultRouter.ts`, `reconcileWorker.ts`, `prismaVaultRepository.ts`). The UI still renders mock fixtures and never calls the API. No route or worker has been executed against a live PostgreSQL database or a live dual-hold; the service/worker tests use an in-memory repository and a fake Fiber gateway. Testnet only. No real money moves.
 
 Holdly Vault is the product direction behind the demo: a **bonded, encrypted-delivery escrow** for small cross-border creative work. It is not a generic "hold an invoice" escrow. The buyer's payment is held, the creator posts a separate performance bond, and the deliverable remains encrypted until the payment settles.
 
@@ -127,7 +127,7 @@ The 24-hour window gives the creator time to fund the bond. The cap guarantees t
 | Missing or expired required bond | `ADMIN_ALERT` / `ALERT` |
 | Bond settled before payment decision | `ADMIN_ALERT` / `ALERT` |
 
-The module is pure: it decides, but does not call Fiber or write to PostgreSQL.
+The module is pure: it decides, but does not call Fiber or write to PostgreSQL. `src/server/deals/reconcileWorker.ts` executes the decisions through the vault service (`AWAITING_BOND` issues the bond invoice, `FUNDS_LOCKED` persists both holds, `RELEASED` settles, `REFUNDED` cancels or seizes, `ADMIN_ALERT` records an event). The executor and Prisma adapter exist but have only been exercised with in-memory fakes, not against a live database or node.
 
 ---
 
@@ -251,7 +251,7 @@ The initial migration is at `prisma/migrations/20261209000000_init/migration.sql
 | Key does not hash to the payment hash | Reject the delivery; keep funds and bond unchanged. |
 | Ciphertext/plaintext mismatch | Reject the delivery; do not reveal the key. |
 
-The pure decision layer covers these cases in `src/server/deals/reconcile.test.ts` (28 tests). The executor, persistence, and alerting are not built.
+The pure decision layer covers these cases in `src/server/deals/reconcile.test.ts` (28 tests), and the executor is covered in `src/server/deals/vaultService.test.ts` (14) and `src/server/deals/reconcileWorker.test.ts` (7) with an in-memory repository and a fake Fiber gateway. Persistence is implemented in `prismaVaultRepository.ts` but has not been run against PostgreSQL. Alert *delivery* (email, pager, queue) is not built; `ADMIN_ALERT` only writes a `DealEvent`.
 
 ---
 
@@ -266,14 +266,17 @@ The pure decision layer covers these cases in `src/server/deals/reconcile.test.t
 - AES-256-GCM delivery encryption, manifest schema, and commitment verification.
 - Encrypted preimage storage helper and SHA-256 payment hash.
 - Fiber hold-invoice service for create/settle/cancel/inspect.
-- Prisma schema and initial migration.
+- Prisma schema, initial migration, and a Prisma repository adapter.
+- Vault API routes: commitment-first payment hold, bond hold, encrypted delivery, release/refund/seize/payout, read projection.
+- Polling reconcile worker with a two-leg seizure and `ADMIN_ALERT` events.
 - UI surfaces: bond panel, encrypted delivery card, four-step custody story, `AWAITING_BOND` fixtures.
 
 **Not proven or not built**
 
 - A live dual-hold run on Fiber testnet.
 - A live encrypted-delivery round trip tied to invoice settlement.
-- API routes, workers, persistence, idempotency, and alert delivery.
+- Any route or worker run against a live PostgreSQL database.
+- Alert delivery (email, pager, queue) and user auth on the buyer/creator routes.
 - A live bond seizure payout to the buyer.
 - RUSD funding and the RUSD UDT invoice lifecycle.
 - Card, KYC, M-Pesa, disputes, auth, and file storage.

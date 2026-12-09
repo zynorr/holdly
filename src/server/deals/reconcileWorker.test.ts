@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import { encryptPreimage, sha256PaymentHash } from '../fiber/preimage';
+import { reconcileOnce } from './reconcileWorker';
+import { createVaultService } from './vaultService';
+import { FakeFiberGateway, InMemoryVaultRepository, invoiceRecord } from './vaultTestSupport';
+
+const ENCRYPTION = { key: Buffer.alloc(32, 7), keyVersion: 'v1-test' };
+const NOW = new Date('2026-12-09T10:00:00Z');
+const COMMITMENT = `0x${'11'.repeat(32)}`;
+const BOND_KEY = Buffer.alloc(32, 5);
+const BOND_HASH = sha256PaymentHash(BOND_KEY);
+
+function setup() {
+  const repo = new InMemoryVaultRepository();
+  const gateway = new FakeFiberGateway();
+  const service = createVaultService({
+    repo,
+    gateway,
+    encryption: ENCRYPTION,
+    now: () => NOW,
+  });
+  return { repo, gateway, service };
+}
+
+function bondPreimage() {
+  return encryptPreimage(BOND_KEY, ENCRYPTION.key, ENCRYPTION.keyVersion);
+}
+
+describe('reconcile worker', () => {
+  it('issues the bond hold when the payment is received on a bonded deal', async () => {
+    const { repo, gateway, service } = setup();
+    repo.seedDeal({
+      publicId: 'BOND1',
+      status: 'AWAITING_PAYMENT',
+      invoices: [invoiceRecord('PAYMENT', COMMITMENT, { state: 'RECEIVED' })],
+    });
+    gateway.setStatus(COMMITMENT, 'Received');
+
+    const [outcome] = await reconcileOnce({ repo, service, now: () => NOW });
+
+    expect(outcome?.decision).toMatchObject({
+      action: 'AWAITING_BOND',
+      bondAction: 'REQUEST_FUNDING',
+    });
+    expect(outcome?.executed).toBe(true);
+    const deal = await repo.getDealByPublicId('BOND1');
+    expect(deal?.status).toBe('AWAITING_BOND');
+    expect(deal?.bondStatus).toBe('AWAITING_FUNDING');
+    expect(deal?.invoices.some((invoice) => invoice.role === 'BOND')).toBe(true);
+  });
+
+  it('locks funds when both holds are received', async () => {
+    const { repo, gateway, service } = setup();
+    repo.seedDeal({
+      publicId: 'BOTH',
+      status: 'AWAITING_BOND',
+      invoices: [
+        invoiceRecord('PAYMENT', COMMITMENT, { state: 'RECEIVED' }),
+        invoiceRecord('BOND', BOND_HASH, { state: 'RECEIVED' }),
+      ],
+      bondStatus: 'AWAITING_FUNDING',
+    });
+    gateway.setStatus(COMMITMENT, 'Received');
+    gateway.setStatus(BOND_HASH, 'Received');
+
+    const [outcome] = await reconcileOnce({ repo, service, now: () => NOW });
+
+    expect(outcome?.decision.action).toBe('FUNDS_LOCKED');
+    const deal = await repo.getDealByPublicId('BOTH');
+    expect(deal?.status).toBe('FUNDS_LOCKED');
+    expect(deal?.bondStatus).toBe('FUNDED');
+    expect(repo.events.map((event) => event.type)).toContain('BOTH_HOLDS_LOCKED');
+  });
+
+  it('refunds and seizes a funded bond after a missed delivery deadline', async () => {
+    const { repo, gateway, service } = setup();
+    repo.seedDeal({
+      publicId: 'MISSED',
+      status: 'FUNDS_LOCKED',
+      deadlineAt: new Date('2026-12-01T10:00:00Z'),
+      invoices: [
+        invoiceRecord('PAYMENT', COMMITMENT, { state: 'RECEIVED' }),
+        invoiceRecord('BOND', BOND_HASH, {
+          state: 'RECEIVED',
+          encryptedPreimage: bondPreimage().ciphertext,
+          keyVersion: 'v1-test',
+        }),
+      ],
+      bondStatus: 'FUNDED',
+    });
+    gateway.setStatus(COMMITMENT, 'Received');
+    gateway.setStatus(BOND_HASH, 'Received');
+
+    const [outcome] = await reconcileOnce({ repo, service, now: () => NOW });
+
+    expect(outcome?.decision).toMatchObject({ action: 'REFUNDED', bondAction: 'SEIZE' });
+    const deal = await repo.getDealByPublicId('MISSED');
+    expect(deal?.status).toBe('REFUNDED');
+    expect(deal?.bondStatus).toBe('SEIZED');
+    const payment = deal?.invoices.find((invoice) => invoice.role === 'PAYMENT');
+    const bond = deal?.invoices.find((invoice) => invoice.role === 'BOND');
+    expect(payment?.state).toBe('CANCELLED');
+    expect(bond?.state).toBe('PAID');
+    expect(repo.ledger.map((entry) => entry.type)).toEqual(['BOND_SEIZURE', 'REFUND']);
+  });
+
+  it('releases a delivered deal after the payment settles', async () => {
+    const { repo, gateway, service } = setup();
+    repo.seedDeal({
+      publicId: 'PAID',
+      status: 'DELIVERED',
+      deliverySubmitted: true,
+      delivery: {
+        fileName: 'x.zip',
+        mimeType: 'application/zip',
+        sizeBytes: 1,
+        ciphertextHash: `0x${'44'.repeat(32)}`,
+        plaintextHash: `0x${'55'.repeat(32)}`,
+      },
+      invoices: [
+        invoiceRecord('PAYMENT', COMMITMENT, { state: 'PAID' }),
+        invoiceRecord('BOND', BOND_HASH, { state: 'RECEIVED' }),
+      ],
+      bondStatus: 'FUNDED',
+    });
+    gateway.setStatus(COMMITMENT, 'Paid');
+    gateway.setStatus(BOND_HASH, 'Received');
+
+    const [outcome] = await reconcileOnce({ repo, service, now: () => NOW });
+
+    expect(outcome?.decision).toMatchObject({ action: 'RELEASED', bondAction: 'RETURN' });
+    const deal = await repo.getDealByPublicId('PAID');
+    expect(deal?.status).toBe('RELEASED');
+    expect(deal?.bondStatus).toBe('RETURNED');
+    expect(gateway.invoices.get(BOND_HASH)).toBe('Cancelled');
+  });
+
+  it('alerts instead of refunding when a required bond disappeared', async () => {
+    const { repo, gateway, service } = setup();
+    repo.seedDeal({
+      publicId: 'NOBOND',
+      status: 'FUNDS_LOCKED',
+      invoices: [invoiceRecord('PAYMENT', COMMITMENT, { state: 'RECEIVED' })],
+      bondStatus: 'FUNDED',
+    });
+    gateway.setStatus(COMMITMENT, 'Received');
+
+    const [outcome] = await reconcileOnce({ repo, service, now: () => NOW });
+
+    expect(outcome?.decision).toMatchObject({ action: 'ADMIN_ALERT', bondAction: 'ALERT' });
+    expect(outcome?.executed).toBe(false);
+    const deal = await repo.getDealByPublicId('NOBOND');
+    expect(deal?.status).toBe('FUNDS_LOCKED');
+    expect(repo.events.map((event) => event.type)).toContain('ADMIN_ALERT');
+  });
+
+  it('alerts when the bond settles before the payment decision', async () => {
+    const { repo, gateway, service } = setup();
+    repo.seedDeal({
+      publicId: 'EARLYBOND',
+      status: 'AWAITING_BOND',
+      invoices: [
+        invoiceRecord('PAYMENT', COMMITMENT, { state: 'RECEIVED' }),
+        invoiceRecord('BOND', BOND_HASH, { state: 'PAID' }),
+      ],
+      bondStatus: 'FUNDED',
+    });
+    gateway.setStatus(COMMITMENT, 'Received');
+    gateway.setStatus(BOND_HASH, 'Paid');
+
+    const [outcome] = await reconcileOnce({ repo, service, now: () => NOW });
+
+    expect(outcome?.decision.action).toBe('ADMIN_ALERT');
+    expect(outcome?.executed).toBe(false);
+    expect(repo.events.map((event) => event.type)).toContain('ADMIN_ALERT');
+  });
+
+  it('reports NOOP for a deal without a payment invoice', async () => {
+    const { repo, service } = setup();
+    repo.seedDeal({ publicId: 'DRAFT1', status: 'DRAFT' });
+
+    const [outcome] = await reconcileOnce({ repo, service, now: () => NOW });
+
+    expect(outcome?.decision.action).toBe('NOOP');
+    expect(outcome?.note).toBe('no payment invoice yet');
+  });
+
+});

@@ -5,6 +5,7 @@ import { checkDbConnection } from './db/client';
 import { checkFiberHealth } from './fiber/client';
 import { AppError } from './errors';
 import { createDealsRouter } from './deals/router';
+import { createVaultRouter } from './deals/vaultRouter';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -71,6 +72,7 @@ export function createApp() {
   });
 
   app.use('/api', createDealsRouter());
+  app.use('/api', createVaultRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

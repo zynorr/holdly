@@ -1,6 +1,6 @@
 # Architecture
 
-> **Scope:** this document describes the repository as it exists today, not the intended production system. The UI is a mock-data prototype; the Express API is a scaffold; the Fiber integration is a manual single-hold testnet spike plus unwired service modules for hold invoices, the dual-hold bond policy, reconciliation, and encrypted delivery. Dashed or "intended" paths are not wired.
+> **Scope:** this document describes the repository as it exists today, not the intended production system. The UI is a mock-data prototype; the Express API is a testnet scaffold with vault routes wired to service modules for hold invoices, the dual-hold bond policy, reconciliation, and encrypted delivery; the Fiber integration is a manual single-hold testnet spike. No vault route or worker has run against a live database or a live dual-hold, and the UI never calls the API.
 
 ---
 
@@ -9,9 +9,9 @@
 Holdly is a testnet **bonded delivery vault** for small cross-border creative deals. The system has four distinct layers:
 
 1. **React SPA** — the interactive demo. It reads local mock fixtures and never calls the API.
-2. **Express API** — a small server scaffold with a health endpoint and one Prisma-backed public-deal lookup.
+2. **Express API** — a testnet scaffold with a health endpoint, a Prisma-backed public-deal lookup, and vault routes wired to the service layer.
 3. **PostgreSQL / Prisma** — the intended persistence layer. Optional locally; an initial migration is committed but has not been applied here.
-4. **Fiber / CKB testnet** — a manual spike that proved the single hold-invoice lifecycle, plus unwired service modules (`src/server/fiber/holdInvoice.ts`, `src/server/deals/bondPolicy.ts`, `src/server/delivery/encryptedDelivery.ts`) that implement the vault logic. They are not connected to a route, worker, or the UI.
+4. **Fiber / CKB testnet** — a manual spike that proved the single hold-invoice lifecycle, plus service modules (`src/server/fiber/holdInvoice.ts`, `src/server/deals/bondPolicy.ts`, `src/server/delivery/encryptedDelivery.ts`) now exposed through testnet API routes and a polling worker. They have not been run against a live database or node, and the UI does not call them.
 
 The separation is deliberate for the demo: the UI can be explored without a database, Fiber node, or wallet.
 
@@ -69,9 +69,10 @@ flowchart TB
 | `src/components/holdly/` | Deal-specific components: `StateBadge`, `CustodyStepper`, `BondPanel`, `EncryptedDeliveryCard`, `FeeBreakdown`, `Money`, `DealTimeline`, `EscrowReceiptSlip`, `EscrowFlow3D`, `PreviewStateSwitcher`, `CopyLink`, `DemoActionButton`, `TestnetBanner`. |
 | `src/components/ui/` | Primitive button, card, dialog, and input components. |
 | `src/features/deals/` | Domain types, constants, fee math, bond math, validation, mock fixtures, and tests. |
-| `src/server/deals/` | State machine, hold policy, bond policy, and reconcile logic. |
+| `src/server/deals/` | State machine, hold/bond policy, reconcile logic, vault service, Prisma repository adapter, HTTP router, and reconcile worker. |
 | `src/server/delivery/` | AES-256-GCM encrypted delivery and manifest validation. |
 | `src/server/fiber/` | Fiber RPC client, preimage encryption, and hold-invoice lifecycle. |
+| `src/server/workers/` | Reconcile worker entry point (polling loop). |
 | `prisma/schema.prisma` | PostgreSQL schema for users, deals, dual invoices, bond state, preimages, deliveries, disputes, and ledger. |
 | `prisma/migrations/` | Initial vault migration, including the `citext` extension. |
 | `scripts/ui-sweep.mjs` | Headless Chrome/Edge responsiveness and smoke sweep. |
@@ -185,7 +186,7 @@ The bond is a **performance bond**, not insurance. Seizure settles the bond hold
 - Validates responses with Zod and maps Fiber wire statuses (`Open`, `Received`, `Paid`, `Cancelled`, `Expired`) to the app enum.
 - Exposes `getNodeInfo`, `getInvoice`, `listChannels`, `findPendingTlcExpiryAt`, `settleInvoice`, and `cancelInvoice`.
 
-Only `checkFiberHealth()` is wired into a route. No invoice creation, payment, or worker call is wired into the app.
+`checkFiberHealth()` feeds `/api/health`. Invoice creation, settlement, cancellation, and payment are now called by the vault service and worker, but those paths have not been executed against a live node.
 
 ### Error model
 
@@ -228,10 +229,10 @@ The diagram shows the core deal relationships. A deal has up to two Fiber invoic
 | `Preimage` | Encrypted settlement secret, scoped to one invoice | AES-256-GCM ciphertext (`v1:iv:tag:ciphertext`) and key version; generation/encryption exists in `src/server/fiber/preimage.ts`, but no route or database write is wired. |
 | `Delivery` | Delivery note/file metadata and encrypted manifest | Stores file metadata, `encrypted`, `manifest`, `ciphertextHash`, and `plaintextHash`; file storage is not implemented. |
 | `Dispute` | Buyer dispute and resolution | Status enum; admin resolution is not implemented. |
-| `LedgerEntry` | Buyer charge, platform fee, creator payable, cash-out, refund, Fiber fee, and bond deposit/return/seizure/payout | Types exist; ledger writing is not wired. |
-| `DealEvent` | Timeline/audit events | Used by the intended worker/API. |
+| `LedgerEntry` | Buyer charge, platform fee, creator payable, cash-out, refund, Fiber fee, and bond deposit/return/seizure/payout | The vault service writes release/refund/bond entries; not yet exercised against PostgreSQL. |
+| `DealEvent` | Timeline/audit events | Written by the vault service and reconcile worker. |
 | `AuditEvent` | Admin/system audit log | Includes optional IP/user agent. |
-| `Job` | Background work queue | Intended for invoice polling and deadline cancellation; no worker exists. |
+| `Job` | Background work queue | Reserved for queued work; the current worker polls in-process and does not use this table. |
 | `IdempotencyKey` | Request replay protection | Schema exists; middleware is not implemented. |
 
 **Important:** the frontend does not read any of these tables. The only API route that touches the database is the public-deal lookup, and there is no route to create a deal.

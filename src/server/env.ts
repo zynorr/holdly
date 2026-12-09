@@ -26,9 +26,13 @@ const envSchema = z.object({
   FIBER_BUYER_RUSD_ADDRESS: optionalAddress,
   FIBER_MERCHANT_RUSD_ADDRESS: optionalAddress,
   // 32-byte AES-256-GCM key (hex or base64) for preimages at rest. Optional
-  // until the hold-invoice API/worker is wired to a route.
+  // for health, read-only, and payment-hold paths; required by delivery,
+  // settle/cancel, seizure, and the reconcile worker.
   PREIMAGE_ENCRYPTION_KEY: optionalString,
   PREIMAGE_KEY_VERSION: z.string().min(1).default('v1'),
+  // Shared secret for the operator-only vault actions. When unset, release,
+  // refund, seizure, and payout routes stay disabled.
+  VAULT_OPERATOR_TOKEN: optionalString,
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error']).default('info'),
 });
 

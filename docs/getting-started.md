@@ -238,8 +238,17 @@ npm run build
 Expected:
 
 - `npm run lint` — `tsc --noEmit` passes with no output.
-- `npm test` — **129 tests** pass across 10 files: 8 money, 4 bond, 26 state machine, 7 hold policy, 6 bond policy, 28 reconcile, 12 encrypted delivery, 14 Fiber client, 10 preimage, 14 hold invoice.
+- `npm test` — **150 tests** pass across 12 files: 8 money, 4 bond, 26 state machine, 7 hold policy, 6 bond policy, 28 reconcile, 12 encrypted delivery, 14 Fiber client, 10 preimage, 14 hold invoice, 14 vault service, 7 reconcile worker. The vault service and worker tests use an in-memory repository and a fake Fiber gateway; they do not prove PostgreSQL or live-node behavior.
 - `npm run build` — Vite writes `dist/`.
+
+The API and worker are separate processes; both need `DATABASE_URL`, and the worker also needs `PREIMAGE_ENCRYPTION_KEY`:
+
+```bash
+npm run start:server        # API on PORT (default 3002)
+npm run worker:reconcile    # polling reconcile worker
+```
+
+Neither has been run against a live database or Fiber dual-hold in this environment.
 
 For the responsive smoke check, start the UI first, then:
 

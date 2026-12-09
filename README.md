@@ -6,7 +6,7 @@
 
 Holdly is a testnet prototype for small cross-border creative projects. A creator turns a deal into a shareable vault link. In the intended flow, the buyer pays a Fiber hold invoice, the creator funds a separate delivery bond, the deliverable stays AES-256-GCM encrypted with the invoice preimage, and the merchant node settles or cancels both holds at the delivery decision.
 
-> **Project status: testnet prototype.** The React UI is an interactive demo backed by mock fixtures. The single-invoice Fiber hold lifecycle has been run manually on CKB testnet, and unwired service modules implement hold invoices, the dual-hold bond policy, reconciliation, and encrypted delivery. RUSD, the dual-hold flow, and the encrypted-delivery flow have **not** been run end-to-end against live Fiber nodes, and the UI is not connected to the API or to Fiber. Card, KYC, M-Pesa, and dispute flows are simulated. Demand has not been validated. No real money moves.
+> **Project status: testnet prototype.** The React UI is an interactive demo backed by mock fixtures. The single-invoice Fiber hold lifecycle has been run manually on CKB testnet, and service modules implement hold invoices, the dual-hold bond policy, reconciliation, and encrypted delivery. Testnet API routes and a polling worker are wired to those modules, but they have not been run against a live database or a live dual-hold. RUSD and the encrypted-delivery flow have **not** been run end-to-end against live Fiber nodes, and the UI is not connected to the API or to Fiber. Card, KYC, M-Pesa, and dispute flows are simulated. Demand has not been validated. No real money moves.
 
 `Testnet only` · `CKB testnet` · `Fiber v0.10.1` · `No Holdly contracts` · `RUSD leg pending` · `Dual-hold flow unproven live`
 
@@ -87,7 +87,7 @@ The vault adds a **second** hold invoice for the creator's performance bond. Bot
 | Cash-out preview | Enter a mock Kenyan phone number and see the 3% escrow + 2% cash-out math. | No M-Pesa transaction. |
 | Admin inspector | Inspect the mock payment and bond invoice states, held-TLC expiry, and audit log for each fixture. | Static table; no Fiber RPC or database. || Responsive sweep | Run the headless 375/768/1440 check across all routes. | Real browser check; requires Chrome or Edge. |
 
-### Implemented logic, tested but not wired to the UI
+### Implemented logic and API seams (UI still mock-only)
 
 | Module | What it does | Tests |
 |---|---|---|
@@ -98,17 +98,25 @@ The vault adds a **second** hold invoice for the creator's performance bond. Bot
 | [`src/server/deals/bondPolicy.ts`](src/server/deals/bondPolicy.ts) | 24-hour bond funding window, capped before the deal hold deadline. | 6 tests in [`bondPolicy.test.ts`](src/server/deals/bondPolicy.test.ts) |
 | [`src/server/deals/reconcile.ts`](src/server/deals/reconcile.ts) | Maps payment and bond invoice observations to app actions: lock, bond request, release, return, seize, refund, or admin alert. | 28 tests in [`reconcile.test.ts`](src/server/deals/reconcile.test.ts) |
 | [`src/server/delivery/encryptedDelivery.ts`](src/server/delivery/encryptedDelivery.ts) | AES-256-GCM delivery encryption, strict manifest schema, SHA-256 commitments, key-to-payment-hash verification, tamper rejection. | 12 tests in [`encryptedDelivery.test.ts`](src/server/delivery/encryptedDelivery.test.ts) |
+| [`src/server/deals/vaultService.ts`](src/server/deals/vaultService.ts) | Commitment-first payment hold, separate bond hold, encrypted delivery submission, release/refund, and the two-leg bond seizure. | 14 tests in [`vaultService.test.ts`](src/server/deals/vaultService.test.ts) |
+| [`src/server/deals/reconcileWorker.ts`](src/server/deals/reconcileWorker.ts) | Executes reconcile decisions through the vault service and records `ADMIN_ALERT` events. | 7 tests in [`reconcileWorker.test.ts`](src/server/deals/reconcileWorker.test.ts) |
 
 ### Backend scaffold
 
-The Express API exists but is intentionally small:
+The Express API is a testnet scaffold with vault routes wired to the service layer:
 
 - `GET /api/health` reports `app`, `db`, and `fiber` checks.
 - `GET /api/public/deals/:publicId` is a Prisma-backed deal lookup.
+- `GET /api/deals/:publicId/vault` projects the vault state; it never returns a preimage.
+- `POST /api/deals/:publicId/vault/payment-hold` creates the commitment-first payment hold from the creator's `SHA-256(K)`.
+- `POST /api/deals/:publicId/vault/bond-hold` creates the creator's separate bond hold after the payment is received.
+- `POST /api/deals/:publicId/vault/delivery` verifies `SHA-256(K)` and stores the key encrypted at rest.
+- `POST /api/deals/:publicId/vault/{release,refund,seize,bond-payout}` are operator-only and require `VAULT_OPERATOR_TOKEN` in the `x-holdly-operator-token` header; they stay disabled when it is unset.
+- `npm run worker:reconcile` runs the polling reconcile worker (`RECONCILE_INTERVAL_MS`, default 30s).
 - The Prisma schema defines users, creator profiles, deals, Fiber invoices, preimages, deliveries, disputes, ledger entries, deal events, audit events, jobs, and idempotency keys.
 - The Fiber JSON-RPC health check calls `node_info`.
 
-There is **no** `POST /api/deals`, no auth, no invoice worker, and no frontend call to the API. With no PostgreSQL, `/api/health` returns `degraded` and the deal lookup cannot return data. `src/server/deals/dealsService.ts` contains an unused `createDealDraft` helper for a future create route; no route calls it.
+There is still **no** `POST /api/deals`, no user auth beyond the operator token, and no frontend call to the API. With no PostgreSQL, `/api/health` returns `degraded` and every deal route fails at the database read. None of the vault routes or the worker has been executed against a live database or a live dual-hold; their tests use in-memory persistence and a fake Fiber gateway. `src/server/deals/dealsService.ts` contains an unused `createDealDraft` helper for a future create route; no route calls it.
 
 ### Proven on CKB testnet (manual spike)
 
@@ -258,10 +266,10 @@ flowchart LR
   end
 
   UI -.->|"not wired"| API
-  API -.->|"health check only"| MN
+  API -.->|"invoice RPC (wired, unproven)"| MN
 ```
 
-The UI is a self-contained mock. The API is a scaffold. The Fiber nodes are a separate manual spike. Dashed edges are not implemented integration paths.
+The UI is a self-contained mock. The API is a testnet scaffold with wired vault routes. The Fiber nodes are a separate manual spike. Dashed edges are not proven integration paths, and the UI never calls the API.
 
 See [`docs/architecture.md`](docs/architecture.md) for components, data flow, state transitions, and security boundaries.
 
@@ -575,9 +583,11 @@ node scripts/ui-sweep.mjs http://localhost:3003
 | `src/server/fiber/client.test.ts` | 14 | Array RPC params, wire status mapping, hex/numeric TLC-expiry parsing, malformed-hex rejection, typed `new_invoice`/`send_payment`/`get_payment`, settle/cancel |
 | `src/server/fiber/preimage.test.ts` | 10 | CSPRNG preimage, SHA-256 commitment vector, AES-256-GCM round-trip, fresh IV, tamper/wrong-key rejection, key parsing |
 | `src/server/fiber/holdInvoice.test.ts` | 14 | Create with `Fibt` + `sha256` + RUSD script, final-delta bounds, encrypted-only storage, settle polling, `SETTLEMENT_PENDING`, idempotent Paid/Cancelled, TLC expiry |
-| **Total** | **129** | |
+| `src/server/deals/vaultService.test.ts` | 14 | Commitment-first payment hold, bond funding policy, encrypted delivery, release/refund, two-leg seizure, projection without preimages |
+| `src/server/deals/reconcileWorker.test.ts` | 7 | Bond request, dual-hold lock, missed-deadline seizure, release, missing/premature-bond alerts, no-invoice no-op |
+| **Total** | **150** | |
 
-With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 129 passing tests across 10 files.
+With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 150 passing tests across 12 files. The vault service and worker tests use an in-memory repository and a fake Fiber gateway; they do not prove PostgreSQL or live-node behavior.
 
 ### UI sweep
 
@@ -590,6 +600,17 @@ With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 129 passing tests
 - the landing-page hero image.
 
 It also writes full-page screenshots to the OS temp folder. The sweep reports 60/60 checks against the local demo.
+
+### Vault API and worker (wired, not live-run)
+
+The API routes and worker are implemented, but the UI is still mock-only and nothing has run against PostgreSQL or a live dual-hold:
+
+```bash
+npm run start:server        # /api/health + public deal + vault routes
+npm run worker:reconcile    # polling reconcile worker
+```
+
+Set `PREIMAGE_ENCRYPTION_KEY` (32 bytes, hex or base64) before any settle/cancel path and `VAULT_OPERATOR_TOKEN` before the operator routes. A missing operator token disables release/refund/seize/payout with `403`. The payment-hold, bond-hold, and delivery routes are unauthenticated creator/buyer seams; do not expose them publicly as-is.
 
 ### Limitations
 

@@ -12,6 +12,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "dev:server": "tsx watch src/server/index.ts",
     "start:server": "tsx src/server/index.ts",
+    "worker:reconcile": "tsx src/server/workers/reconcileWorkerMain.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "node -e \"const fs=require('node:fs');for(const p of ['dist','server.js'])fs.rmSync(p,{recursive:true,force:true})\"",
