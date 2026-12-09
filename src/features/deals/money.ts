@@ -1,5 +1,6 @@
 import {
   BUYER_FEE_BPS,
+  CKB_SHANNONS_PER_USD_CENT,
   CREATOR_CASHOUT_FEE_BPS,
   CREATOR_ESCROW_FEE_BPS,
   RUSD_BASE_UNITS_PER_CENT,
@@ -8,6 +9,8 @@ import {
   TOTAL_KEEP_RUSD_BPS,
 } from './constants';
 import type { FeeBreakdownValues } from './types';
+
+export type SettlementAsset = 'CKB' | 'RUSD';
 
 function assertSafeIntegerCents(cents: number): number {
   if (!Number.isFinite(cents) || !Number.isInteger(cents) || cents < 0) {
@@ -24,6 +27,15 @@ export function applyBpsToCents(cents: number, bps: number): number {
 export function usdCentsToRusdBaseUnits(cents: number): string {
   const safeCents = assertSafeIntegerCents(cents);
   return (BigInt(safeCents) * RUSD_BASE_UNITS_PER_CENT).toString();
+}
+
+export function usdCentsToCkbShannons(cents: number): string {
+  const safeCents = assertSafeIntegerCents(cents);
+  return (BigInt(safeCents) * CKB_SHANNONS_PER_USD_CENT).toString();
+}
+
+export function usdCentsToSettlementBaseUnits(cents: number, asset: SettlementAsset): string {
+  return asset === 'CKB' ? usdCentsToCkbShannons(cents) : usdCentsToRusdBaseUnits(cents);
 }
 
 export function rusdBaseUnitsToUsdCents(baseUnits: string): number {

@@ -8,6 +8,8 @@ import {
   getInvoice,
   getNodeInfo,
   getPayment,
+  invoiceAssetKind,
+  parseInvoice,
   newInvoice,
   sendPayment,
   settleInvoice,
@@ -97,35 +99,37 @@ describe('Fiber JSON-RPC client', () => {
 
   it('parses hex-encoded pending_tlcs fields from Fiber v0.10.1', async () => {
     const expiryMs = 1_767_225_600_000;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        jsonResponse(
-          rpcResult({
-            channels: [
-              { channel_id: `0x${'01'.repeat(32)}`, pending_tlcs: [] },
-              {
-                channel_id: `0x${'02'.repeat(32)}`,
-                pending_tlcs: [
-                  {
-                    // U64Hex / U128Hex serialize as 0x-prefixed strings.
-                    id: '0x1',
-                    amount: '0x5f5e100',
-                    payment_hash: HASH,
-                    expiry: `0x${expiryMs.toString(16)}`,
-                    status: 'Committed',
-                  },
-                ],
-              },
-            ],
-          }),
-        ),
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        rpcResult({
+          channels: [
+            { channel_id: `0x${'01'.repeat(32)}`, funding_udt_type_script: null, pending_tlcs: [] },
+            {
+              channel_id: `0x${'02'.repeat(32)}`,
+              funding_udt_type_script: null,
+              pending_tlcs: [
+                {
+                  // U64Hex / U128Hex serialize as 0x-prefixed strings.
+                  id: '0x1',
+                  amount: '0x5f5e100',
+                  payment_hash: HASH,
+                  expiry: `0x${expiryMs.toString(16)}`,
+                  status: 'Committed',
+                },
+              ],
+            },
+          ],
+        }),
       ),
     );
+    vi.stubGlobal('fetch', fetchMock);
 
     await expect(findPendingTlcExpiryAt(HASH.toUpperCase().replace('0X', '0x'))).resolves.toEqual(
       new Date(expiryMs),
     );
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body.method).toBe('list_channels');
+    expect(body.params).toEqual([{}]);
   });
 
   it('accepts numeric TLC fields from older fixtures', async () => {
@@ -138,6 +142,7 @@ describe('Fiber JSON-RPC client', () => {
             channels: [
               {
                 channel_id: `0x${'04'.repeat(32)}`,
+                funding_udt_type_script: null,
                 pending_tlcs: [
                   {
                     id: 1,
@@ -165,6 +170,7 @@ describe('Fiber JSON-RPC client', () => {
             channels: [
               {
                 channel_id: `0x${'05'.repeat(32)}`,
+                funding_udt_type_script: null,
                 pending_tlcs: [
                   {
                     id: '0x1',
@@ -189,7 +195,7 @@ describe('Fiber JSON-RPC client', () => {
       vi.fn().mockResolvedValue(
         jsonResponse(
           rpcResult({
-            channels: [{ channel_id: `0x${'03'.repeat(32)}`, pending_tlcs: [] }],
+            channels: [{ channel_id: `0x${'03'.repeat(32)}`, funding_udt_type_script: null, pending_tlcs: [] }],
           }),
         ),
       ),
@@ -259,6 +265,76 @@ describe('Fiber JSON-RPC client', () => {
         udt_type_script: RUSD_SCRIPT,
       },
     ]);
+  });
+
+  it('parses an invoice and identifies its documented UDT asset attribute', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        rpcResult({
+          invoice: {
+            currency: 'Fibt',
+            amount: '0x5f5e100',
+            data: {
+              timestamp: '0x1',
+              payment_hash: HASH,
+              attrs: [{ udt_script: '0xdeadbeef' }],
+            },
+          },
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await parseInvoice('fibt1rusd');
+
+    expect(result.invoice.amount).toBe(100_000_000n);
+    expect(invoiceAssetKind(result.invoice)).toBe('UDT');
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body.method).toBe('parse_invoice');
+    expect(body.params).toEqual([{ invoice: 'fibt1rusd' }]);
+  });
+
+  it('serializes documented asset-aware payment controls', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(
+        rpcResult({
+          payment_hash: HASH,
+          payment_preimage: null,
+          status: 'Created',
+          created_at: '0x1',
+          last_updated_at: '0x1',
+          failed_error: null,
+          fee: '0x0',
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await sendPayment({
+      invoice: 'fibt1rusd',
+      amount: 100_000_000n,
+      paymentHash: HASH,
+      finalTlcExpiryDeltaMs: 604_800_000n,
+      tlcExpiryLimitMs: 691_200_000n,
+      timeoutSeconds: 60,
+      maxFeeAmount: 500n,
+      maxFeeRate: 5n,
+      maxParts: 3n,
+      udtTypeScript: RUSD_SCRIPT,
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body.params[0]).toMatchObject({
+      amount: '0x5f5e100',
+      payment_hash: HASH,
+      final_tlc_expiry_delta: '0x240c8400',
+      tlc_expiry_limit: '0x2932e000',
+      timeout: '0x3c',
+      max_fee_amount: '0x1f4',
+      max_fee_rate: '0x5',
+      max_parts: '0x3',
+      udt_type_script: RUSD_SCRIPT,
+    });
   });
 
   it('sends a payment with a hex tlc_expiry_limit and parses Inflight', async () => {

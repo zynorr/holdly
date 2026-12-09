@@ -1,9 +1,10 @@
 import type { BondState, DealState, DeliveryKeyState, FiberInvoiceState } from '../../features/deals/types';
-import { calculateDealFees, usdCentsToRusdBaseUnits } from '../../features/deals/money';
+import { calculateDealFees, usdCentsToSettlementBaseUnits, type SettlementAsset } from '../../features/deals/money';
 import type { DeliveryManifest } from '../delivery/encryptedDelivery';
 import { assertDeliveryKey, deliveryManifestSchema } from '../delivery/encryptedDelivery';
 import { AppError } from '../errors';
 import type { FiberScript } from '../fiber/client';
+import { invoiceAssetKind } from '../fiber/client';
 import {
   cancelHoldInvoice,
   createHoldInvoice,
@@ -19,6 +20,11 @@ import {
 } from '../fiber/preimage';
 import { computeBondPolicy } from './bondPolicy';
 import { computeHoldPolicy } from './holdPolicy';
+import type { DeliveryArtifactStore } from '../delivery/artifactStore';
+import { MAX_DELIVERY_CIPHERTEXT_BYTES } from '../delivery/artifactStore';
+
+/** Plaintext cap mirrors the ciphertext cap minus the AES-GCM tag. */
+export const MAX_DELIVERY_PLAINTEXT_BYTES = MAX_DELIVERY_CIPHERTEXT_BYTES - 16;
 
 /**
  * Persistence port for the vault lifecycle. The HTTP routes and the reconcile
@@ -29,7 +35,8 @@ export interface VaultInvoiceRecord {
   role: 'PAYMENT' | 'BOND';
   paymentHash: string;
   invoiceString: string | null;
-  amountRusdBaseUnits: bigint;
+  settlementAsset: SettlementAsset;
+  amountBaseUnits: bigint;
   state: FiberInvoiceState;
   expiresAt: Date | null;
   receivedAt: Date | null;
@@ -43,9 +50,11 @@ export interface VaultInvoiceRecord {
 export interface VaultDealRecord {
   id: string;
   publicId: string;
+  creatorId: string;
   status: DealState;
   /** USD minor units (cents). */
   amountMinor: bigint;
+  settlementAsset: SettlementAsset;
   bondBps: number;
   /** USD minor units (cents). */
   bondAmountMinor: bigint;
@@ -54,6 +63,8 @@ export interface VaultDealRecord {
   deliveryKeyStatus: DeliveryKeyState;
   deadlineAt: Date;
   reviewWindowHours: number;
+  buyerTokenHash: string | null;
+  buyerTokenExpiresAt: Date | null;
   deliverySubmitted: boolean;
   delivery: {
     fileName: string | null;
@@ -61,7 +72,10 @@ export interface VaultDealRecord {
     sizeBytes: number | null;
     ciphertextHash: string | null;
     plaintextHash: string | null;
+    fileKey?: string | null;
+    manifest?: DeliveryManifest | null;
   } | null;
+  dispute?: VaultDisputeRecord | null;
   invoices: VaultInvoiceRecord[];
 }
 
@@ -69,7 +83,8 @@ export interface VaultInvoiceCreate {
   role: 'PAYMENT' | 'BOND';
   paymentHash: string;
   invoiceString: string | null;
-  amountRusdBaseUnits: bigint;
+  settlementAsset: SettlementAsset;
+  amountBaseUnits: bigint;
   state: FiberInvoiceState;
   expiresAt: Date | null;
   tlcExpiryAt?: Date | null;
@@ -105,6 +120,7 @@ export interface VaultDeliveryCreate {
   manifest: DeliveryManifest;
   ciphertextHash: string;
   plaintextHash: string;
+  fileKey?: string | null;
 }
 
 export interface VaultEventCreate {
@@ -131,6 +147,23 @@ export interface VaultLedgerCreate {
   metadata?: unknown;
 }
 
+export interface VaultDisputeRecord {
+  dealId: string;
+  reason: string | null;
+  status: 'OPEN' | 'RESOLVED_RELEASE' | 'RESOLVED_REFUND';
+  resolutionNote: string | null;
+  resolvedBy: string | null;
+  resolvedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface VaultDisputePatch {
+  status?: VaultDisputeRecord['status'];
+  resolutionNote?: string | null;
+  resolvedBy?: string | null;
+  resolvedAt?: Date | null;
+}
+
 export interface VaultRepository {
   getDealByPublicId(publicId: string): Promise<VaultDealRecord | null>;
   listActiveDeals(limit: number): Promise<VaultDealRecord[]>;
@@ -138,6 +171,9 @@ export interface VaultRepository {
   updateInvoice(paymentHash: string, patch: VaultInvoicePatch): Promise<void>;
   updateDeal(dealId: string, patch: VaultDealPatch): Promise<void>;
   createDelivery(input: VaultDeliveryCreate): Promise<void>;
+  createDispute(input: { dealId: string; reason: string | null }): Promise<void>;
+  updateDispute(dealId: string, patch: VaultDisputePatch): Promise<void>;
+  getDispute(dealId: string): Promise<VaultDisputeRecord | null>;
   appendEvent(input: VaultEventCreate): Promise<void>;
   appendLedgerEntry(input: VaultLedgerCreate): Promise<void>;
 }
@@ -152,6 +188,7 @@ export interface VaultServiceDeps {
   repo: VaultRepository;
   gateway: FiberGateway;
   encryption: PreimageEncryptionConfig;
+  artifactStore?: DeliveryArtifactStore;
   now?: () => Date;
   config?: Partial<VaultServiceConfig>;
 }
@@ -160,7 +197,8 @@ export interface VaultInvoiceProjection {
   role: 'PAYMENT' | 'BOND';
   paymentHash: string;
   invoiceString: string | null;
-  amountRusdBaseUnits: string;
+  settlementAsset: SettlementAsset;
+  amountBaseUnits: string;
   state: FiberInvoiceState;
   expiresAt: string | null;
   receivedAt: string | null;
@@ -172,6 +210,7 @@ export interface VaultProjection {
   publicId: string;
   status: DealState;
   amountMinor: string;
+  settlementAsset: SettlementAsset;
   bondBps: number;
   bondAmountMinor: string;
   bondStatus: BondState;
@@ -186,6 +225,13 @@ export interface VaultProjection {
     sizeBytes: number | null;
     ciphertextHash: string | null;
     plaintextHash: string | null;
+    ciphertextStored: boolean;
+    manifest: DeliveryManifest | null;
+  } | null;
+  dispute: {
+    reason: string | null;
+    status: VaultDisputeRecord['status'];
+    resolutionNote: string | null;
   } | null;
 }
 
@@ -202,6 +248,7 @@ export interface SubmitDeliveryInput {
   deliveryKey: string;
   manifest: unknown;
   note?: string | null;
+  ciphertextBase64?: string;
 }
 
 const HASH_RE = /^0x[0-9a-f]{64}$/;
@@ -231,7 +278,8 @@ function toProjectionInvoice(invoice: VaultInvoiceRecord | null): VaultInvoicePr
     role: invoice.role,
     paymentHash: invoice.paymentHash,
     invoiceString: invoice.invoiceString,
-    amountRusdBaseUnits: invoice.amountRusdBaseUnits.toString(),
+    settlementAsset: invoice.settlementAsset,
+    amountBaseUnits: invoice.amountBaseUnits.toString(),
     state: invoice.state,
     expiresAt: iso(invoice.expiresAt),
     receivedAt: iso(invoice.receivedAt),
@@ -245,6 +293,7 @@ export function toVaultProjection(deal: VaultDealRecord): VaultProjection {
     publicId: deal.publicId,
     status: deal.status,
     amountMinor: deal.amountMinor.toString(),
+    settlementAsset: deal.settlementAsset,
     bondBps: deal.bondBps,
     bondAmountMinor: deal.bondAmountMinor.toString(),
     bondStatus: deal.bondStatus,
@@ -253,7 +302,20 @@ export function toVaultProjection(deal: VaultDealRecord): VaultProjection {
     deliveryDeadlineAt: deal.deadlineAt.toISOString(),
     paymentInvoice: toProjectionInvoice(invoiceOf(deal, 'PAYMENT')),
     bondInvoice: toProjectionInvoice(invoiceOf(deal, 'BOND')),
-    delivery: deal.delivery,
+    delivery: deal.delivery
+      ? {
+          ...deal.delivery,
+          ciphertextStored: Boolean(deal.delivery.fileKey),
+          manifest: deal.delivery.manifest ?? null,
+        }
+      : null,
+    dispute: deal.dispute
+      ? {
+          reason: deal.dispute.reason,
+          status: deal.dispute.status,
+          resolutionNote: deal.dispute.resolutionNote,
+        }
+      : null,
   };
 }
 
@@ -273,10 +335,20 @@ export interface VaultService {
   submitDelivery(publicId: string, input: SubmitDeliveryInput): Promise<VaultProjection>;
   release(publicId: string): Promise<VaultProjection>;
   refund(publicId: string): Promise<VaultProjection>;
+  openDispute(publicId: string, input: { reason?: string | null }): Promise<VaultProjection>;
+  resolveDispute(
+    publicId: string,
+    input: { resolution: 'release' | 'refund'; note?: string | null; operator: string },
+  ): Promise<VaultProjection>;
   seizeBond(publicId: string): Promise<VaultProjection>;
   payBondToBuyer(publicId: string, buyerInvoice: string): Promise<VaultProjection>;
   revealDeliveryKey(publicId: string): Promise<DeliveryKeyProjection>;
   getVault(publicId: string): Promise<VaultProjection>;
+  getDeliveryArtifact(publicId: string): Promise<{
+    bytes: Buffer;
+    fileName: string;
+    mimeType: string;
+  }>;
 }
 
 /**
@@ -289,12 +361,25 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
   // `deps.encryption` is read lazily at each encrypt/settle step so read-only
   // and payment-hold paths work without PREIMAGE_ENCRYPTION_KEY configured.
   const { repo, gateway } = deps;
+  const artifactStore = deps.artifactStore;
   const now = deps.now ?? (() => new Date());
   const config: VaultServiceConfig = {
     paymentWindowSeconds: deps.config?.paymentWindowSeconds ?? DEFAULT_PAYMENT_WINDOW_SECONDS,
     finalExpiryDeltaMs: deps.config?.finalExpiryDeltaMs ?? DEFAULT_FINAL_EXPIRY_DELTA_MS,
     udtTypeScript: deps.config?.udtTypeScript,
   };
+
+  function requireAssetScript(asset: SettlementAsset): FiberScript | undefined {
+    if (asset === 'CKB') return undefined;
+    if (!config.udtTypeScript) {
+      throw new AppError(
+        'INTERNAL',
+        'RUSD settlement requires FIBER_RUSD_TYPE_SCRIPT; refusing to issue a CKB invoice',
+        500,
+      );
+    }
+    return config.udtTypeScript;
+  }
 
   async function requireDeal(publicId: string): Promise<VaultDealRecord> {
     const deal = await repo.getDealByPublicId(publicId);
@@ -336,7 +421,7 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
 
     const nowAt = now();
     const fees = calculateDealFees(toSafeCents(deal.amountMinor));
-    const amountBaseUnits = BigInt(usdCentsToRusdBaseUnits(fees.buyerTotalDueCents));
+    const amountBaseUnits = BigInt(usdCentsToSettlementBaseUnits(fees.buyerTotalDueCents, deal.settlementAsset));
     const policy = computeHoldPolicy({
       deliverableDeadlineAt: deal.deadlineAt,
       reviewWindowHours: deal.reviewWindowHours,
@@ -354,14 +439,15 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
       hashAlgorithm: 'sha256',
       expirySeconds: config.paymentWindowSeconds,
       finalExpiryDeltaMs: config.finalExpiryDeltaMs,
-      udtTypeScript: config.udtTypeScript,
+      udtTypeScript: requireAssetScript(deal.settlementAsset),
     });
 
     await repo.createInvoice(deal.id, {
       role: 'PAYMENT',
       paymentHash: commitment,
       invoiceString: invoice.invoice_address,
-      amountRusdBaseUnits: amountBaseUnits,
+      settlementAsset: deal.settlementAsset,
+      amountBaseUnits,
       state: 'OPEN',
       expiresAt: new Date(nowAt.getTime() + config.paymentWindowSeconds * 1_000),
       holdDeadlineAt: policy.holdDeadlineAt,
@@ -372,7 +458,7 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
       dealId: deal.id,
       type: 'PAYMENT_HOLD_ISSUED',
       actor: 'system',
-      data: { paymentHash: commitment, amountRusdBaseUnits: amountBaseUnits.toString() },
+      data: { paymentHash: commitment, settlementAsset: deal.settlementAsset, amountBaseUnits: amountBaseUnits.toString() },
     });
 
     return toVaultProjection(await requireDeal(publicId));
@@ -414,11 +500,11 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
     );
     const created = await createHoldInvoice(
       {
-        amountBaseUnits: BigInt(policy.bondAmountRusdBaseUnits),
+        amountBaseUnits: BigInt(usdCentsToSettlementBaseUnits(policy.bondAmountCents, deal.settlementAsset)),
         description: `Holdly delivery bond · ${deal.publicId}`,
         paymentWindowSeconds: fundingWindowSeconds,
         finalExpiryDeltaMs: policy.holdPolicy.finalExpiryDeltaMs,
-        udtTypeScript: config.udtTypeScript,
+        udtTypeScript: requireAssetScript(deal.settlementAsset),
         encryptionKey: deps.encryption.key,
         keyVersion: deps.encryption.keyVersion,
       },
@@ -429,7 +515,8 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
       role: 'BOND',
       paymentHash: created.paymentHash,
       invoiceString: created.invoiceAddress,
-      amountRusdBaseUnits: BigInt(policy.bondAmountRusdBaseUnits),
+      settlementAsset: deal.settlementAsset,
+      amountBaseUnits: BigInt(usdCentsToSettlementBaseUnits(policy.bondAmountCents, deal.settlementAsset)),
       state: 'OPEN',
       expiresAt: policy.fundingDeadlineAt,
       holdDeadlineAt: policy.holdPolicy.holdDeadlineAt,
@@ -448,7 +535,8 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
       actor: 'system',
       data: {
         paymentHash: created.paymentHash,
-        bondAmountRusdBaseUnits: policy.bondAmountRusdBaseUnits,
+        settlementAsset: deal.settlementAsset,
+        bondAmountBaseUnits: usdCentsToSettlementBaseUnits(policy.bondAmountCents, deal.settlementAsset),
         fundingDeadlineAt: policy.fundingDeadlineAt.toISOString(),
       },
     });
@@ -461,6 +549,9 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
     input: SubmitDeliveryInput,
   ): Promise<VaultProjection> {
     const deal = await requireDeal(publicId);
+    if (deal.deliverySubmitted) {
+      throw invalidState('a delivery already exists for this deal; replacement is not supported');
+    }
     if (deal.status !== 'FUNDS_LOCKED') {
       throw invalidState(`delivery requires FUNDS_LOCKED, deal is ${deal.status}`);
     }
@@ -499,6 +590,45 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
         400,
       );
     }
+    if (manifest.sizeBytes > MAX_DELIVERY_PLAINTEXT_BYTES) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `plaintext deliverable exceeds ${MAX_DELIVERY_PLAINTEXT_BYTES} bytes`,
+        400,
+      );
+    }
+    if (manifest.ciphertextBytes > MAX_DELIVERY_CIPHERTEXT_BYTES) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `encrypted deliverable exceeds ${MAX_DELIVERY_CIPHERTEXT_BYTES} bytes`,
+        400,
+      );
+    }
+
+    if (artifactStore && input.ciphertextBase64 === undefined) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        'ciphertextBase64 is required when encrypted artifact storage is configured',
+        400,
+      );
+    }
+
+    let fileKey: string | null = null;
+    if (input.ciphertextBase64 !== undefined) {
+      if (!artifactStore) {
+        throw new AppError('INTERNAL', 'encrypted delivery storage is not configured', 500);
+      }
+      let ciphertext: Buffer;
+      try {
+        ciphertext = Buffer.from(input.ciphertextBase64, 'base64');
+      } catch (error) {
+        throw new AppError('VALIDATION_ERROR', 'ciphertextBase64 is not valid base64', 400, error);
+      }
+      if (ciphertext.length !== manifest.ciphertextBytes) {
+        throw new AppError('VALIDATION_ERROR', 'encrypted delivery size does not match manifest', 400);
+      }
+      fileKey = await artifactStore.put({ ciphertext, expectedHash: manifest.ciphertextHash });
+    }
 
     let encrypted: { ciphertext: string; keyVersion: string };
     try {
@@ -520,6 +650,7 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
       manifest,
       ciphertextHash: manifest.ciphertextHash,
       plaintextHash: manifest.plaintextHash,
+      fileKey,
     });
     await repo.updateDeal(deal.id, { status: 'DELIVERED', deliveryKeyStatus: 'COMMITTED' });
     await repo.appendEvent({
@@ -682,6 +813,84 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
     return toVaultProjection(await requireDeal(publicId));
   }
 
+  async function openDispute(
+    publicId: string,
+    input: { reason?: string | null },
+  ): Promise<VaultProjection> {
+    const deal = await requireDeal(publicId);
+    const reason = input.reason?.trim() || null;
+    if (reason !== null && reason.length < 10) {
+      throw new AppError('VALIDATION_ERROR', 'dispute reason must be at least 10 characters', 400);
+    }
+    if (reason !== null && reason.length > 2_000) {
+      throw new AppError('VALIDATION_ERROR', 'dispute reason must be at most 2000 characters', 400);
+    }
+
+    const existing = await repo.getDispute(deal.id);
+    if (existing?.status === 'OPEN') {
+      return toVaultProjection(deal);
+    }
+    // A dispute can only be opened on work that exists; released or refunded
+    // deals are terminal.
+    if (deal.status !== 'DELIVERED' && deal.status !== 'FUNDS_LOCKED') {
+      throw invalidState(`a dispute cannot be opened in ${deal.status}`);
+    }
+
+    await repo.createDispute({ dealId: deal.id, reason });
+    await repo.updateDeal(deal.id, { status: 'DISPUTED' });
+    await repo.appendEvent({
+      dealId: deal.id,
+      type: 'DISPUTE_OPENED',
+      actor: 'buyer',
+      data: { reason },
+    });
+
+    return toVaultProjection(await requireDeal(publicId));
+  }
+
+  /**
+   * Operator resolution reuses the release/refund money paths. The temporary
+   * return to DELIVERED is not atomic with the money movement; a failure puts
+   * the deal back into DISPUTED so it remains actionable.
+   */
+  async function resolveDispute(
+    publicId: string,
+    input: { resolution: 'release' | 'refund'; note?: string | null; operator: string },
+  ): Promise<VaultProjection> {
+    const deal = await requireDeal(publicId);
+    if (deal.status !== 'DISPUTED') {
+      throw invalidState(`dispute resolution requires DISPUTED, deal is ${deal.status}`);
+    }
+    const dispute = await repo.getDispute(deal.id);
+    if (!dispute) {
+      throw invalidState('no dispute record exists for this deal');
+    }
+
+    await repo.updateDeal(deal.id, { status: 'DELIVERED' });
+    let vault: VaultProjection;
+    try {
+      vault = input.resolution === 'release' ? await release(publicId) : await refund(publicId);
+    } catch (error) {
+      await repo.updateDeal(deal.id, { status: 'DISPUTED' }).catch(() => undefined);
+      throw error;
+    }
+
+    await repo.updateDispute(deal.id, {
+      status: input.resolution === 'release' ? 'RESOLVED_RELEASE' : 'RESOLVED_REFUND',
+      resolutionNote: input.note?.trim() || null,
+      resolvedBy: input.operator,
+      resolvedAt: now(),
+    });
+    await repo.appendEvent({
+      dealId: deal.id,
+      type: 'DISPUTE_RESOLVED',
+      actor: 'operator',
+      data: { resolution: input.resolution, note: input.note?.trim() || null },
+    });
+
+    return vault;
+  }
+
   async function seizeBond(publicId: string): Promise<VaultProjection> {
     const deal = await requireDeal(publicId);
     if (deal.bondStatus === 'SEIZED' || deal.bondStatus === 'SEIZURE_PAID') {
@@ -747,7 +956,29 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
       throw new AppError('FIBER_UNAVAILABLE', 'send_payment is not configured on this gateway', 502);
     }
 
-    const payment = await gateway.sendPayment({ invoice: buyerInvoice.trim() });
+    let parsedInvoice: Awaited<ReturnType<NonNullable<FiberGateway['parseInvoice']>>> | null = null;
+    if (gateway.parseInvoice) {
+      parsedInvoice = await gateway.parseInvoice(buyerInvoice.trim());
+      const amount = parsedInvoice.invoice.amount;
+      const expectedAmount = BigInt(usdCentsToSettlementBaseUnits(toSafeCents(deal.bondAmountMinor), deal.settlementAsset));
+      const expectedAsset = deal.settlementAsset === 'CKB' ? 'CKB' : 'UDT';
+      if (
+        amount === null ||
+        amount === undefined ||
+        amount !== expectedAmount ||
+        invoiceAssetKind(parsedInvoice.invoice) !== expectedAsset
+      ) {
+        throw new AppError('VALIDATION_ERROR', 'buyer payout invoice amount does not match the seized bond', 400);
+      }
+    }
+
+    const payoutParams = {
+      invoice: buyerInvoice.trim(),
+      ...(deal.settlementAsset === 'RUSD'
+        ? { udtTypeScript: requireAssetScript(deal.settlementAsset) }
+        : {}),
+    };
+    const payment = await gateway.sendPayment(payoutParams);
     if (payment.status !== 'Success') {
       throw new AppError(
         'SETTLEMENT_PENDING',
@@ -804,16 +1035,32 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
     return toVaultProjection(await requireDeal(publicId));
   }
 
+  async function getDeliveryArtifact(publicId: string) {
+    const deal = await requireDeal(publicId);
+    const delivery = deal.delivery;
+    if (!delivery?.fileKey || !artifactStore) {
+      throw new AppError('NOT_FOUND', 'encrypted delivery artifact was not found', 404);
+    }
+    return {
+      bytes: await artifactStore.get(delivery.fileKey),
+      fileName: delivery.fileName ?? 'delivery.bin',
+      mimeType: delivery.mimeType ?? 'application/octet-stream',
+    };
+  }
+
   return {
     issuePaymentHold,
     requestBondHold,
     submitDelivery,
     release,
     refund,
+    openDispute,
+    resolveDispute,
     seizeBond,
     payBondToBuyer,
     revealDeliveryKey,
     getVault,
+    getDeliveryArtifact,
   };
 }
 

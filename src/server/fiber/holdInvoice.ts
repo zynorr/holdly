@@ -7,12 +7,14 @@ import {
   getInvoice,
   listChannels,
   newInvoice,
+  parseInvoice,
   sendPayment,
   settleInvoice,
   type FiberChannel,
   type FiberInvoiceResult,
   type FiberNewInvoiceResult,
   type FiberPaymentResult,
+  type FiberParseInvoiceResult,
   type FiberScript,
   type NewInvoiceParams,
   type SendPaymentParams,
@@ -47,6 +49,7 @@ export interface FiberGateway {
    * optional so read-only and unit-test gateways do not need to implement it.
    */
   sendPayment?(params: SendPaymentParams): Promise<FiberPaymentResult>;
+  parseInvoice?(invoice: string): Promise<FiberParseInvoiceResult>;
 }
 
 export const defaultFiberGateway: FiberGateway = {
@@ -56,6 +59,7 @@ export const defaultFiberGateway: FiberGateway = {
   settleInvoice,
   cancelInvoice,
   sendPayment,
+  parseInvoice,
 };
 
 export interface PreimageEncryptionConfig {

@@ -1,9 +1,12 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../db/client';
+import { AppError } from '../errors';
 import type {
   VaultDealPatch,
   VaultDealRecord,
   VaultDeliveryCreate,
+  VaultDisputePatch,
+  VaultDisputeRecord,
   VaultEventCreate,
   VaultInvoiceCreate,
   VaultInvoicePatch,
@@ -11,10 +14,12 @@ import type {
   VaultLedgerCreate,
   VaultRepository,
 } from './vaultService';
+import { deliveryManifestSchema } from '../delivery/encryptedDelivery';
 
 const dealInclude = {
   fiberInvoices: { include: { preimage: true } },
   deliveries: { orderBy: { createdAt: 'desc' }, take: 1 },
+  dispute: true,
 } satisfies Prisma.DealInclude;
 
 type DealWithRelations = Prisma.DealGetPayload<{ include: typeof dealInclude }>;
@@ -25,7 +30,8 @@ function mapInvoice(invoice: InvoiceWithPreimage): VaultInvoiceRecord {
     role: invoice.role,
     paymentHash: invoice.paymentHash,
     invoiceString: invoice.invoiceString,
-    amountRusdBaseUnits: invoice.amountRusdBaseUnits,
+    settlementAsset: invoice.settlementAsset,
+    amountBaseUnits: invoice.amountBaseUnits,
     state: invoice.state,
     expiresAt: invoice.expiresAt,
     receivedAt: invoice.receivedAt,
@@ -42,8 +48,10 @@ function mapDeal(deal: DealWithRelations): VaultDealRecord {
   return {
     id: deal.id,
     publicId: deal.publicId,
+    creatorId: deal.creatorId,
     status: deal.status,
     amountMinor: deal.amountMinor,
+    settlementAsset: deal.settlementAsset,
     bondBps: deal.bondBps,
     bondAmountMinor: deal.bondAmountMinor,
     bondStatus: deal.bondStatus,
@@ -51,6 +59,8 @@ function mapDeal(deal: DealWithRelations): VaultDealRecord {
     deliveryKeyStatus: deal.deliveryKeyStatus,
     deadlineAt: deal.deadlineAt,
     reviewWindowHours: deal.reviewWindowHours,
+    buyerTokenHash: deal.buyerTokenHash,
+    buyerTokenExpiresAt: deal.buyerTokenExpiresAt,
     deliverySubmitted: delivery !== null,
     delivery: delivery
       ? {
@@ -59,6 +69,19 @@ function mapDeal(deal: DealWithRelations): VaultDealRecord {
           sizeBytes: delivery.fileSize,
           ciphertextHash: delivery.ciphertextHash,
           plaintextHash: delivery.plaintextHash,
+          fileKey: delivery.fileKey,
+          manifest: deliveryManifestSchema.safeParse(delivery.manifest).data ?? null,
+        }
+      : null,
+    dispute: deal.dispute
+      ? {
+          dealId: deal.id,
+          reason: deal.dispute.reason,
+          status: deal.dispute.status,
+          resolutionNote: deal.dispute.resolutionNote,
+          resolvedBy: deal.dispute.resolvedBy,
+          resolvedAt: deal.dispute.resolvedAt,
+          createdAt: deal.dispute.createdAt,
         }
       : null,
     invoices: deal.fiberInvoices.map(mapInvoice),
@@ -96,7 +119,8 @@ export const prismaVaultRepository: VaultRepository = {
         role: input.role,
         paymentHash: input.paymentHash,
         invoiceString: input.invoiceString,
-        amountRusdBaseUnits: input.amountRusdBaseUnits,
+        settlementAsset: input.settlementAsset,
+        amountBaseUnits: input.amountBaseUnits,
         state: input.state,
         expiresAt: input.expiresAt,
         tlcExpiryAt: input.tlcExpiryAt ?? null,
@@ -142,19 +166,67 @@ export const prismaVaultRepository: VaultRepository = {
   },
 
   async createDelivery(input: VaultDeliveryCreate): Promise<void> {
-    await prisma.delivery.create({
-      data: {
-        dealId: input.dealId,
-        note: input.note,
-        fileName: input.fileName,
-        fileSize: input.fileSize,
-        mimeType: input.mimeType,
-        encrypted: true,
-        manifest: json(input.manifest),
-        ciphertextHash: input.ciphertextHash,
-        plaintextHash: input.plaintextHash,
+    try {
+      await prisma.delivery.create({
+        data: {
+          dealId: input.dealId,
+          note: input.note,
+          fileName: input.fileName,
+          fileSize: input.fileSize,
+          mimeType: input.mimeType,
+          encrypted: true,
+          manifest: json(input.manifest),
+          ciphertextHash: input.ciphertextHash,
+          plaintextHash: input.plaintextHash,
+          fileKey: input.fileKey,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new AppError('IDEMPOTENCY_CONFLICT', 'a delivery already exists for this deal', 409);
+      }
+      throw error;
+    }
+  },
+
+  async createDispute(input: { dealId: string; reason: string | null }): Promise<void> {
+    await prisma.dispute.upsert({
+      where: { dealId: input.dealId },
+      create: { dealId: input.dealId, reason: input.reason, status: 'OPEN' },
+      update: {
+        reason: input.reason,
+        status: 'OPEN',
+        resolutionNote: null,
+        resolvedBy: null,
+        resolvedAt: null,
       },
     });
+  },
+
+  async updateDispute(dealId: string, patch: VaultDisputePatch): Promise<void> {
+    await prisma.dispute.update({
+      where: { dealId },
+      data: {
+        ...(patch.status !== undefined ? { status: patch.status } : {}),
+        ...(patch.resolutionNote !== undefined ? { resolutionNote: patch.resolutionNote } : {}),
+        ...(patch.resolvedBy !== undefined ? { resolvedBy: patch.resolvedBy } : {}),
+        ...(patch.resolvedAt !== undefined ? { resolvedAt: patch.resolvedAt } : {}),
+      },
+    });
+  },
+
+  async getDispute(dealId: string): Promise<VaultDisputeRecord | null> {
+    const dispute = await prisma.dispute.findUnique({ where: { dealId } });
+    if (!dispute) return null;
+    return {
+      dealId: dispute.dealId,
+      reason: dispute.reason,
+      status: dispute.status,
+      resolutionNote: dispute.resolutionNote,
+      resolvedBy: dispute.resolvedBy,
+      resolvedAt: dispute.resolvedAt,
+      createdAt: dispute.createdAt,
+    };
   },
 
   async appendEvent(input: VaultEventCreate): Promise<void> {

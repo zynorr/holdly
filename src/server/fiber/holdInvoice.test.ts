@@ -272,6 +272,7 @@ describe('Fiber hold-invoice lifecycle', () => {
   it('reads the pending TLC expiry for the invoice', async () => {
     const channel: FiberChannel = {
       channel_id: `0x${'01'.repeat(32)}`,
+      funding_udt_type_script: null,
       pending_tlcs: [
         {
           id: 1n,

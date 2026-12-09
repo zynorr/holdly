@@ -1,8 +1,21 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { logger as defaultLogger } from '../logger';
+import {
+  findTlcExpiryAt,
+  invoiceAssetKind,
+  toAppInvoiceState,
+  type FiberChannel,
+  type FiberScript,
+} from '../fiber/client';
+import type { FiberGateway } from '../fiber/holdInvoice';
 import { computeHoldPolicy } from './holdPolicy';
 import { decideReconcileAction, type ReconcileInput, type ReconcileResult } from './reconcile';
-import type { VaultDealRecord, VaultRepository, VaultService } from './vaultService';
+import type {
+  VaultDealRecord,
+  VaultInvoiceRecord,
+  VaultRepository,
+  VaultService,
+} from './vaultService';
 
 export interface ReconcileWorkerLogger {
   info(fields: Record<string, unknown>, message: string): void;
@@ -12,6 +25,9 @@ export interface ReconcileWorkerLogger {
 export interface ReconcileWorkerDeps {
   repo: VaultRepository;
   service: VaultService;
+  /** When provided, each pass refreshes persisted invoice/TLC observations from Fiber. */
+  fiberGateway?: FiberGateway;
+  rusdTypeScript?: FiberScript;
   now?: () => Date;
   limit?: number;
   logger?: ReconcileWorkerLogger;
@@ -22,6 +38,60 @@ export interface ReconcileOutcome {
   decision: ReconcileResult;
   executed: boolean;
   note?: string;
+}
+
+/**
+ * Pulls the authoritative Fiber state before applying a reconcile decision.
+ * Invoice status comes from `get_invoice`; held-TLC expiry comes from
+ * `list_channels.pending_tlcs`. The persisted repository remains the durable
+ * snapshot used by the decision layer, but it is never trusted as the live
+ * source of truth when a gateway is configured.
+ */
+export async function refreshDealFromFiber(
+  deal: VaultDealRecord,
+  repo: VaultRepository,
+  gateway: FiberGateway,
+  now: Date,
+  channels?: readonly FiberChannel[],
+  rusdTypeScript?: FiberScript,
+): Promise<VaultDealRecord> {
+  const observedChannels = channels ?? (await gateway.listChannels());
+  const refreshedInvoices: VaultInvoiceRecord[] = [];
+
+  for (const invoice of deal.invoices) {
+    const remote = await gateway.getInvoice(invoice.paymentHash);
+    const state = toAppInvoiceState(remote.status);
+    const expectedAsset = deal.settlementAsset === 'CKB' ? 'CKB' : 'UDT';
+    if (expectedAsset === 'UDT' && !rusdTypeScript) {
+      throw new Error('RUSD reconciliation requires FIBER_RUSD_TYPE_SCRIPT');
+    }
+    const remoteAsset = invoiceAssetKind(remote.invoice);
+    if (remoteAsset !== 'UNKNOWN' && remoteAsset !== expectedAsset) {
+      throw new Error(
+        `Fiber invoice asset mismatch for ${invoice.paymentHash}: expected ${expectedAsset}, observed ${remoteAsset}`,
+      );
+    }
+    const tlcExpiryAt = state === 'RECEIVED'
+      ? findTlcExpiryAt(observedChannels, invoice.paymentHash, expectedAsset, rusdTypeScript)
+      : null;
+    const receivedAt = state === 'RECEIVED' ? invoice.receivedAt ?? now : invoice.receivedAt;
+    const changed =
+      invoice.state !== state ||
+      invoice.receivedAt?.getTime() !== receivedAt?.getTime() ||
+      invoice.tlcExpiryAt?.getTime() !== tlcExpiryAt?.getTime();
+
+    if (changed) {
+      await repo.updateInvoice(invoice.paymentHash, {
+        state,
+        receivedAt,
+        tlcExpiryAt,
+      });
+    }
+
+    refreshedInvoices.push({ ...invoice, state, receivedAt, tlcExpiryAt });
+  }
+
+  return { ...deal, invoices: refreshedInvoices };
 }
 
 /**
@@ -129,20 +199,23 @@ export async function reconcileOnce(deps: ReconcileWorkerDeps): Promise<Reconcil
   const outcomes: ReconcileOutcome[] = [];
 
   for (const deal of deals) {
-    const input = buildReconcileInput(deal, nowAt);
-    if (!input) {
-      outcomes.push({
-        publicId: deal.publicId,
-        decision: { action: 'NOOP' },
-        executed: false,
-        note: 'no payment invoice yet',
-      });
-      continue;
-    }
-
-    const decision = decideReconcileAction(input);
     try {
-      const result = await executeDecision(deal, decision, deps);
+      const observed = deps.fiberGateway
+        ? await refreshDealFromFiber(deal, deps.repo, deps.fiberGateway, nowAt, undefined, deps.rusdTypeScript)
+        : deal;
+      const input = buildReconcileInput(observed, nowAt);
+      if (!input) {
+        outcomes.push({
+          publicId: deal.publicId,
+          decision: { action: 'NOOP' },
+          executed: false,
+          note: 'no payment invoice yet',
+        });
+        continue;
+      }
+
+      const decision = decideReconcileAction(input);
+      const result = await executeDecision(observed, decision, deps);
       outcomes.push({ publicId: deal.publicId, decision, ...result });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -150,11 +223,11 @@ export async function reconcileOnce(deps: ReconcileWorkerDeps): Promise<Reconcil
         dealId: deal.id,
         type: 'ADMIN_ALERT',
         actor: 'system:reconcile',
-        data: { action: decision.action, bondAction: decision.bondAction ?? null, error: message },
+        data: { error: message },
       });
       outcomes.push({
         publicId: deal.publicId,
-        decision,
+        decision: { action: 'ADMIN_ALERT' },
         executed: false,
         note: `execution failed: ${message}`,
       });

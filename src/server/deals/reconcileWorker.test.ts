@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encryptPreimage, sha256PaymentHash } from '../fiber/preimage';
-import { reconcileOnce } from './reconcileWorker';
+import { reconcileOnce, refreshDealFromFiber } from './reconcileWorker';
 import { createVaultService } from './vaultService';
 import { FakeFiberGateway, InMemoryVaultRepository, invoiceRecord } from './vaultTestSupport';
 
@@ -9,6 +9,11 @@ const NOW = new Date('2026-12-09T10:00:00Z');
 const COMMITMENT = `0x${'11'.repeat(32)}`;
 const BOND_KEY = Buffer.alloc(32, 5);
 const BOND_HASH = sha256PaymentHash(BOND_KEY);
+const RUSD_SCRIPT = {
+  code_hash: '0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a',
+  hash_type: 'type' as const,
+  args: '0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b',
+};
 
 function setup() {
   const repo = new InMemoryVaultRepository();
@@ -18,6 +23,7 @@ function setup() {
     gateway,
     encryption: ENCRYPTION,
     now: () => NOW,
+    config: { udtTypeScript: RUSD_SCRIPT },
   });
   return { repo, gateway, service };
 }
@@ -27,6 +33,62 @@ function bondPreimage() {
 }
 
 describe('reconcile worker', () => {
+  it('refreshes remote invoice and TLC state before requesting the bond', async () => {
+    const { repo, gateway, service } = setup();
+    repo.seedDeal({
+      publicId: 'LIVE_REFRESH',
+      status: 'AWAITING_PAYMENT',
+      invoices: [invoiceRecord('PAYMENT', COMMITMENT, { state: 'OPEN', tlcExpiryAt: null, receivedAt: null })],
+    });
+    gateway.setStatus(COMMITMENT, 'Received');
+    gateway.channels = [
+      {
+        channel_id: `0x${'aa'.repeat(32)}`,
+        funding_udt_type_script: RUSD_SCRIPT,
+        pending_tlcs: [
+          {
+            id: 1n,
+            amount: 105_000_000n,
+            payment_hash: COMMITMENT,
+            expiry: BigInt(NOW.getTime() + 10 * 24 * 60 * 60 * 1_000),
+            status: 'Committed',
+          },
+        ],
+      },
+    ];
+
+    const [outcome] = await reconcileOnce({
+      repo,
+      service,
+      fiberGateway: gateway,
+      rusdTypeScript: RUSD_SCRIPT,
+      now: () => NOW,
+    });
+
+    expect(outcome?.decision).toMatchObject({ action: 'AWAITING_BOND', bondAction: 'REQUEST_FUNDING' });
+    const deal = await repo.getDealByPublicId('LIVE_REFRESH');
+    const payment = deal?.invoices.find((invoice) => invoice.role === 'PAYMENT');
+    expect(payment?.state).toBe('RECEIVED');
+    expect(payment?.receivedAt).toEqual(NOW);
+    expect(payment?.tlcExpiryAt).toEqual(new Date(NOW.getTime() + 10 * 24 * 60 * 60 * 1_000));
+    expect(deal?.status).toBe('AWAITING_BOND');
+  });
+
+  it('can refresh a deal snapshot without executing a decision', async () => {
+    const { repo, gateway } = setup();
+    const seeded = repo.seedDeal({
+      publicId: 'REFRESH_ONLY',
+      status: 'AWAITING_PAYMENT',
+      invoices: [invoiceRecord('PAYMENT', COMMITMENT, { state: 'OPEN' })],
+    });
+    gateway.setStatus(COMMITMENT, 'Cancelled');
+
+    const refreshed = await refreshDealFromFiber(seeded, repo, gateway, NOW, [], RUSD_SCRIPT);
+
+    expect(refreshed.invoices[0]?.state).toBe('CANCELLED');
+    expect((await repo.getDealByPublicId('REFRESH_ONLY'))?.invoices[0]?.state).toBe('CANCELLED');
+  });
+
   it('issues the bond hold when the payment is received on a bonded deal', async () => {
     const { repo, gateway, service } = setup();
     repo.seedDeal({

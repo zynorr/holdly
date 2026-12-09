@@ -30,6 +30,10 @@ const scriptSchema = z
 
 export type FiberScript = z.infer<typeof scriptSchema>;
 
+export function parseFiberScript(value: unknown): FiberScript {
+  return scriptSchema.parse(value);
+}
+
 const nodeInfoSchema = z
   .object({
     pubkey: z.string().min(1),
@@ -69,15 +73,6 @@ const getInvoiceResultSchema = z
 
 export type FiberInvoiceResult = z.infer<typeof getInvoiceResultSchema>;
 
-const newInvoiceResultSchema = z
-  .object({
-    invoice_address: z.string().min(1),
-    invoice: z.unknown(),
-  })
-  .passthrough();
-
-export type FiberNewInvoiceResult = z.infer<typeof newInvoiceResultSchema>;
-
 /**
  * Fiber v0.10.1 serializes u64/u128 JSON fields as `0x`-prefixed hex strings
  * (`U64Hex` / `U128Hex` in `fiber-json-types`), not as JSON numbers. Accept
@@ -87,6 +82,27 @@ export type FiberNewInvoiceResult = z.infer<typeof newInvoiceResultSchema>;
 const uintHexSchema = z
   .union([z.string().regex(/^0x[0-9a-fA-F]+$/), z.number().int().nonnegative()])
   .transform((value) => BigInt(value));
+
+const parsedInvoiceSchema = z
+  .object({
+    currency: z.enum(['Fibb', 'Fibt', 'Fibd']),
+    amount: uintHexSchema.nullable().optional(),
+    data: z.unknown(),
+  })
+  .passthrough();
+
+const parseInvoiceResultSchema = z.object({ invoice: parsedInvoiceSchema }).passthrough();
+export type FiberParsedInvoice = z.infer<typeof parsedInvoiceSchema>;
+export type FiberParseInvoiceResult = z.infer<typeof parseInvoiceResultSchema>;
+
+const newInvoiceResultSchema = z
+  .object({
+    invoice_address: z.string().min(1),
+    invoice: z.unknown(),
+  })
+  .passthrough();
+
+export type FiberNewInvoiceResult = z.infer<typeof newInvoiceResultSchema>;
 
 const pendingTlcSchema = z
   .object({
@@ -104,6 +120,22 @@ const pendingTlcSchema = z
 const channelSchema = z
   .object({
     channel_id: hash256Schema,
+    is_public: z.boolean().optional(),
+    is_acceptor: z.boolean().optional(),
+    is_one_way: z.boolean().optional(),
+    pubkey: z.string().min(1).optional(),
+    funding_udt_type_script: scriptSchema.nullable().optional(),
+    state: z.unknown().optional(),
+    local_balance: uintHexSchema.optional(),
+    offered_tlc_balance: uintHexSchema.optional(),
+    remote_balance: uintHexSchema.optional(),
+    received_tlc_balance: uintHexSchema.optional(),
+    enabled: z.boolean().optional(),
+    tlc_expiry_delta: uintHexSchema.optional(),
+    tlc_minimum_value: uintHexSchema.optional(),
+    tlc_fee_proportional_millionths: uintHexSchema.optional(),
+    max_tlc_value_in_flight: uintHexSchema.optional(),
+    max_tlc_number_in_flight: uintHexSchema.optional(),
     pending_tlcs: z.array(pendingTlcSchema).default([]),
   })
   .passthrough();
@@ -116,6 +148,56 @@ const listChannelsResultSchema = z
 
 export type FiberPendingTlc = z.infer<typeof pendingTlcSchema>;
 export type FiberChannel = z.infer<typeof channelSchema>;
+
+/**
+ * Fiber encodes invoice attributes as externally tagged objects. The UDT
+ * attribute is `udt_script`; its value is the serialized molecule script.
+ * An absent attribute means native CKB. Unknown is used for old/minimal test
+ * fixtures and must not be treated as proof of either asset.
+ */
+export type FiberInvoiceAssetKind = 'CKB' | 'UDT' | 'UNKNOWN';
+
+export function invoiceAssetKind(invoice: unknown): FiberInvoiceAssetKind {
+  if (!invoice || typeof invoice !== 'object') return 'UNKNOWN';
+  const data = (invoice as { data?: unknown }).data;
+  if (!data || typeof data !== 'object') return 'UNKNOWN';
+  const attrs = (data as { attrs?: unknown }).attrs;
+  if (!Array.isArray(attrs)) return 'UNKNOWN';
+  return attrs.some((attribute) => {
+    return Boolean(attribute && typeof attribute === 'object' && 'udt_script' in attribute);
+  })
+    ? 'UDT'
+    : 'CKB';
+}
+
+export function invoiceAmountBaseUnits(invoice: unknown): bigint | null {
+  const parsed = parsedInvoiceSchema.safeParse(invoice);
+  return parsed.success && parsed.data.amount !== undefined && parsed.data.amount !== null
+    ? parsed.data.amount
+    : null;
+}
+
+export function channelAssetKind(channel: FiberChannel): 'CKB' | 'UDT' | 'UNKNOWN' {
+  if (!('funding_udt_type_script' in channel)) return 'UNKNOWN';
+  return channel.funding_udt_type_script ? 'UDT' : 'CKB';
+}
+
+export function channelSupportsAsset(
+  channel: FiberChannel,
+  expected: 'CKB' | 'UDT',
+  expectedUdtTypeScript?: FiberScript,
+): boolean {
+  const actual = channelAssetKind(channel);
+  if (actual !== expected) return false;
+  if (expected !== 'UDT' || !expectedUdtTypeScript) return true;
+  const observed = channel.funding_udt_type_script;
+  return Boolean(
+    observed &&
+      observed.code_hash.toLowerCase() === expectedUdtTypeScript.code_hash.toLowerCase() &&
+      observed.hash_type === expectedUdtTypeScript.hash_type &&
+      observed.args.toLowerCase() === expectedUdtTypeScript.args.toLowerCase(),
+  );
+}
 
 const FIBER_PAYMENT_STATUSES = ['Created', 'Inflight', 'Success', 'Failed'] as const;
 export type FiberPaymentStatusWire = (typeof FIBER_PAYMENT_STATUSES)[number];
@@ -163,6 +245,13 @@ export async function getInvoice(paymentHash: string): Promise<FiberInvoiceResul
   return getInvoiceResultSchema.parse(result);
 }
 
+export async function parseInvoice(invoice: string): Promise<FiberParseInvoiceResult> {
+  if (invoice.trim().length === 0) {
+    throw new AppError('VALIDATION_ERROR', 'invoice must not be empty', 400);
+  }
+  return parseInvoiceResultSchema.parse(await fiberRpc('parse_invoice', [{ invoice }]));
+}
+
 export interface NewInvoiceParams {
   amount: bigint;
   currency: 'Fibt' | 'Fibb' | 'Fibd';
@@ -172,6 +261,8 @@ export interface NewInvoiceParams {
   expirySeconds: number;
   finalExpiryDeltaMs: bigint;
   udtTypeScript?: FiberScript;
+  allowMpp?: boolean;
+  allowTrampolineRouting?: boolean;
 }
 
 /**
@@ -194,6 +285,8 @@ export async function newInvoice(params: NewInvoiceParams): Promise<FiberNewInvo
       expiry: toHexQuantity(BigInt(params.expirySeconds)),
       final_expiry_delta: toHexQuantity(params.finalExpiryDeltaMs),
       udt_type_script: params.udtTypeScript,
+      allow_mpp: params.allowMpp,
+      allow_trampoline_routing: params.allowTrampolineRouting,
     },
   ]);
   return newInvoiceResultSchema.parse(result);
@@ -201,7 +294,17 @@ export async function newInvoice(params: NewInvoiceParams): Promise<FiberNewInvo
 
 export interface SendPaymentParams {
   invoice: string;
+  amount?: bigint;
+  paymentHash?: string;
+  finalTlcExpiryDeltaMs?: bigint;
   tlcExpiryLimitMs?: bigint;
+  timeoutSeconds?: number;
+  maxFeeAmount?: bigint;
+  maxFeeRate?: bigint;
+  maxParts?: bigint;
+  udtTypeScript?: FiberScript;
+  keysend?: boolean;
+  allowSelfPayment?: boolean;
 }
 
 export async function sendPayment(params: SendPaymentParams): Promise<FiberPaymentResult> {
@@ -212,8 +315,19 @@ export async function sendPayment(params: SendPaymentParams): Promise<FiberPayme
   const result = await fiberRpc('send_payment', [
     {
       invoice: params.invoice,
+      amount: params.amount !== undefined ? toHexQuantity(params.amount) : undefined,
+      payment_hash: params.paymentHash,
+      final_tlc_expiry_delta:
+        params.finalTlcExpiryDeltaMs !== undefined ? toHexQuantity(params.finalTlcExpiryDeltaMs) : undefined,
       tlc_expiry_limit:
         params.tlcExpiryLimitMs !== undefined ? toHexQuantity(params.tlcExpiryLimitMs) : undefined,
+      timeout: params.timeoutSeconds !== undefined ? toHexQuantity(BigInt(params.timeoutSeconds)) : undefined,
+      max_fee_amount: params.maxFeeAmount !== undefined ? toHexQuantity(params.maxFeeAmount) : undefined,
+      max_fee_rate: params.maxFeeRate !== undefined ? toHexQuantity(params.maxFeeRate) : undefined,
+      max_parts: params.maxParts !== undefined ? toHexQuantity(params.maxParts) : undefined,
+      udt_type_script: params.udtTypeScript,
+      keysend: params.keysend,
+      allow_self_payment: params.allowSelfPayment,
     },
   ]);
   return paymentResultSchema.parse(result);
@@ -225,7 +339,9 @@ export async function getPayment(paymentHash: string): Promise<FiberPaymentResul
 }
 
 export async function listChannels(): Promise<FiberChannel[]> {
-  const result = await fiberRpc('list_channels', []);
+  // Fiber v0.10.1 requires an empty ListChannelsParams object. Unlike
+  // node_info, an empty params array is rejected with "No more params".
+  const result = await fiberRpc('list_channels', [{}]);
   return listChannelsResultSchema.parse(result).channels;
 }
 
@@ -241,11 +357,14 @@ export async function listChannels(): Promise<FiberChannel[]> {
 export function findTlcExpiryAt(
   channels: readonly FiberChannel[],
   paymentHash: string,
+  expectedAsset?: 'CKB' | 'UDT',
+  expectedUdtTypeScript?: FiberScript,
 ): Date | null {
   const normalized = paymentHash.toLowerCase();
   let latestExpiry: bigint | null = null;
 
   for (const channel of channels) {
+    if (expectedAsset && !channelSupportsAsset(channel, expectedAsset, expectedUdtTypeScript)) continue;
     for (const tlc of channel.pending_tlcs) {
       if (tlc.payment_hash.toLowerCase() !== normalized) {
         continue;

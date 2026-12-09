@@ -16,6 +16,16 @@ const optionalAddress = z.preprocess(
   z.string().min(8).optional(),
 );
 
+const optionalSecret = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().min(32).optional(),
+);
+
+const optionalUuid = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().uuid().optional(),
+);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3002),
@@ -23,6 +33,9 @@ const envSchema = z.object({
   // by the API. The server must not require frontend-only configuration.
   DATABASE_URL: optionalString,
   FIBER_RPC_URL: z.string().url().default('http://127.0.0.1:8237'),
+  // JSON-encoded Fiber Script for the configured RUSD UDT. Required before
+  // issuing any RUSD invoice; never fall back to a CKB invoice implicitly.
+  FIBER_RUSD_TYPE_SCRIPT: optionalString,
   FIBER_BUYER_RUSD_ADDRESS: optionalAddress,
   FIBER_MERCHANT_RUSD_ADDRESS: optionalAddress,
   // 32-byte AES-256-GCM key (hex or base64) for preimages at rest. Optional
@@ -30,10 +43,45 @@ const envSchema = z.object({
   // settle/cancel, seizure, and the reconcile worker.
   PREIMAGE_ENCRYPTION_KEY: optionalString,
   PREIMAGE_KEY_VERSION: z.string().min(1).default('v1'),
+  // Local/testnet uses the filesystem; production must use private object storage.
+  DELIVERY_STORAGE_DRIVER: z.enum(['filesystem', 's3']).default('filesystem'),
+  DELIVERY_STORAGE_DIR: optionalString.default('./.holdly-deliveries'),
+  DELIVERY_S3_ENDPOINT: optionalAddress,
+  DELIVERY_S3_REGION: z.string().min(1).default('us-east-1'),
+  DELIVERY_S3_BUCKET: optionalString,
+  DELIVERY_S3_ACCESS_KEY_ID: optionalString,
+  DELIVERY_S3_SECRET_ACCESS_KEY: optionalString,
+  DELIVERY_S3_FORCE_PATH_STYLE: z.preprocess((value) => value === undefined || value === '' ? true : value, z.coerce.boolean()),
   // Shared secret for the operator-only vault actions. When unset, release,
   // refund, seizure, and payout routes stay disabled.
   VAULT_OPERATOR_TOKEN: optionalString,
+  // Testnet creator API credentials. The token maps to one configured creator
+  // until a full user/session authentication system is implemented.
+  CREATOR_API_TOKEN: optionalSecret,
+  CREATOR_API_USER_ID: optionalUuid,
+  // Browser creator-session lifetime. Sessions are stored hashed in PostgreSQL
+  // and delivered through an httpOnly cookie.
+  SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24 * 90).default(168),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error']).default('info'),
+}).superRefine((value, context) => {
+  if (value.NODE_ENV === 'production' && value.DELIVERY_STORAGE_DRIVER !== 's3') {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['DELIVERY_STORAGE_DRIVER'],
+      message: 'production requires DELIVERY_STORAGE_DRIVER=s3',
+    });
+  }
+  if (value.DELIVERY_STORAGE_DRIVER === 's3') {
+    for (const field of ['DELIVERY_S3_ENDPOINT', 'DELIVERY_S3_BUCKET', 'DELIVERY_S3_ACCESS_KEY_ID', 'DELIVERY_S3_SECRET_ACCESS_KEY'] as const) {
+      if (!value[field]) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: `${field} is required when DELIVERY_STORAGE_DRIVER=s3`,
+        });
+      }
+    }
+  }
 });
 
 export const env = envSchema.parse(process.env);

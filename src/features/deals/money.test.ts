@@ -6,6 +6,8 @@ import {
   parseUsdInputToCents,
   rusdBaseUnitsToUsdCents,
   usdCentsToRusdBaseUnits,
+  usdCentsToCkbShannons,
+  usdCentsToSettlementBaseUnits,
   validateNewDealInput,
 } from './money';
 import { computeDashboardSummary, isDealState, MOCK_DEALS } from './mock-data';
@@ -43,6 +45,12 @@ describe('fee engine', () => {
     expect(usdCentsToRusdBaseUnits(2_000)).toBe('2000000000');
     expect(rusdBaseUnitsToUsdCents('2000000000')).toBe(2_000);
     expect(formatRusdFromBaseUnits('2000000000')).toBe('20.00 RUSD');
+  });
+
+  it('keeps CKB shannons separate from RUSD base units', () => {
+    expect(usdCentsToCkbShannons(105)).toBe('105000000');
+    expect(usdCentsToSettlementBaseUnits(105, 'CKB')).toBe('105000000');
+    expect(usdCentsToSettlementBaseUnits(105, 'RUSD')).toBe('105000000');
   });
 
   it('derives the total fee rates from basis points', () => {

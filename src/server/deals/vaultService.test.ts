@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { encryptDeliveryFile } from '../delivery/encryptedDelivery';
+import { MAX_DELIVERY_CIPHERTEXT_BYTES, type DeliveryArtifactStore } from '../delivery/artifactStore';
 import { decryptPreimage, encryptPreimage, sha256PaymentHash } from '../fiber/preimage';
 import { createVaultService } from './vaultService';
 import { FakeFiberGateway, InMemoryVaultRepository, invoiceRecord } from './vaultTestSupport';
@@ -13,6 +14,11 @@ const BOND_KEY = Buffer.alloc(32, 5);
 const BOND_HASH = sha256PaymentHash(BOND_KEY);
 const NOW = new Date('2026-12-09T10:00:00Z');
 const PAYMENT_TLC = new Date('2026-12-20T10:00:00Z');
+const RUSD_SCRIPT = {
+  code_hash: '0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a',
+  hash_type: 'type' as const,
+  args: '0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b',
+};
 
 function setup() {
   const repo = new InMemoryVaultRepository();
@@ -22,6 +28,7 @@ function setup() {
     gateway,
     encryption: ENCRYPTION,
     now: () => NOW,
+    config: { udtTypeScript: RUSD_SCRIPT },
   });
   return { repo, gateway, service };
 }
@@ -44,6 +51,21 @@ async function markPaymentReceived(
 }
 
 describe('vaultService payment and bond holds', () => {
+  it('fails closed for an RUSD deal when no UDT type script is configured', async () => {
+    const repo = new InMemoryVaultRepository();
+    const gateway = new FakeFiberGateway();
+    const service = createVaultService({ repo, gateway, encryption: ENCRYPTION, now: () => NOW });
+    repo.seedDeal({ publicId: 'RUSD_UNCONFIGURED', status: 'DRAFT' });
+
+    await expect(
+      service.issuePaymentHold('RUSD_UNCONFIGURED', { deliveryKeyCommitment: COMMITMENT }),
+    ).rejects.toMatchObject({
+      code: 'INTERNAL',
+      message: expect.stringContaining('FIBER_RUSD_TYPE_SCRIPT'),
+    });
+    expect(gateway.newInvoices).toHaveLength(0);
+  });
+
   it('issues a commitment-first payment hold at the buyer total', async () => {
     const { repo, gateway, service } = setup();
     repo.seedDeal({ publicId: 'DEAL1', status: 'DRAFT' });
@@ -57,7 +79,8 @@ describe('vaultService payment and bond holds', () => {
       role: 'PAYMENT',
       paymentHash: COMMITMENT,
       state: 'OPEN',
-      amountRusdBaseUnits: '78375000000',
+      settlementAsset: 'RUSD',
+      amountBaseUnits: '78375000000',
     });
     expect(gateway.newInvoices).toHaveLength(1);
     expect(gateway.newInvoices[0]).toMatchObject({
@@ -104,16 +127,44 @@ describe('vaultService payment and bond holds', () => {
     expect(vault.bondInvoice).toMatchObject({
       role: 'BOND',
       state: 'OPEN',
-      amountRusdBaseUnits: '11250000000',
+      settlementAsset: 'RUSD',
+      amountBaseUnits: '11250000000',
     });
     // min(payment received + 24h, hold deadline - 1h)
     expect(vault.bondFundingDeadlineAt).toBe('2026-12-10T10:00:00.000Z');
     expect(gateway.newInvoices).toHaveLength(2);
   });
+
+  it('uses native CKB shannons for a CKB deal and omits the UDT script', async () => {
+    const { repo, gateway, service } = setup();
+    repo.seedDeal({ publicId: 'CKB_DEAL', status: 'DRAFT', settlementAsset: 'CKB', amountMinor: 100n });
+
+    const vault = await service.issuePaymentHold('CKB_DEAL', {
+      deliveryKeyCommitment: COMMITMENT,
+    });
+
+    expect(vault.settlementAsset).toBe('CKB');
+    expect(vault.paymentInvoice).toMatchObject({
+      settlementAsset: 'CKB',
+      amountBaseUnits: '105000000',
+    });
+    expect(gateway.newInvoices[0]).toMatchObject({ amount: 105_000_000n, udtTypeScript: undefined });
+
+    await markPaymentReceived(repo, gateway, 'CKB_DEAL');
+    const bondVault = await service.requestBondHold('CKB_DEAL');
+    expect(bondVault.bondInvoice).toMatchObject({
+      settlementAsset: 'CKB',
+      amountBaseUnits: '15000000',
+    });
+    expect(gateway.newInvoices[1]).toMatchObject({ amount: 15_000_000n, udtTypeScript: undefined });
+  });
 });
 
 describe('vaultService encrypted delivery', () => {
-  function seedLockedDeal(status: 'FUNDS_LOCKED' | 'AWAITING_BOND' = 'FUNDS_LOCKED') {
+  function seedLockedDeal(
+    status: 'FUNDS_LOCKED' | 'AWAITING_BOND' = 'FUNDS_LOCKED',
+    artifactStore?: DeliveryArtifactStore,
+  ) {
     const repo = new InMemoryVaultRepository();
     const gateway = new FakeFiberGateway();
     repo.seedDeal({
@@ -132,6 +183,7 @@ describe('vaultService encrypted delivery', () => {
       gateway,
       encryption: ENCRYPTION,
       now: () => NOW,
+      artifactStore,
     });
     return { repo, gateway, service };
   }
@@ -187,6 +239,93 @@ describe('vaultService encrypted delivery', () => {
       }),
     ).rejects.toMatchObject({ code: 'INVALID_STATE' });
   });
+
+  it('allows only one of two concurrent deliveries', async () => {
+    const { repo, service } = seedLockedDeal();
+
+    const results = await Promise.allSettled([
+      service.submitDelivery('LOCKED', { deliveryKey: KEY_HEX, manifest: manifestFor(KEY) }),
+      service.submitDelivery('LOCKED', { deliveryKey: KEY_HEX, manifest: manifestFor(KEY) }),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(repo.deliveries).toHaveLength(1);
+  });
+
+  it('rejects a second delivery for the same deal', async () => {
+    const { service } = seedLockedDeal();
+
+    await service.submitDelivery('LOCKED', { deliveryKey: KEY_HEX, manifest: manifestFor(KEY) });
+
+    await expect(
+      service.submitDelivery('LOCKED', { deliveryKey: KEY_HEX, manifest: manifestFor(KEY) }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_STATE',
+      message: expect.stringContaining('already exists'),
+    });
+  });
+
+  it('rejects manifests that exceed the plaintext or ciphertext caps', async () => {
+    const { service } = seedLockedDeal();
+    const manifest = manifestFor(KEY);
+
+    await expect(
+      service.submitDelivery('LOCKED', {
+        deliveryKey: KEY_HEX,
+        manifest: { ...manifest, sizeBytes: 10 * 1024 * 1024 + 1 },
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', message: expect.stringContaining('plaintext') });
+
+    await expect(
+      service.submitDelivery('LOCKED', {
+        deliveryKey: KEY_HEX,
+        manifest: { ...manifest, ciphertextBytes: MAX_DELIVERY_CIPHERTEXT_BYTES + 1 },
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', message: expect.stringContaining('encrypted deliverable') });
+  });
+
+  it('requires ciphertext when artifact storage is configured', async () => {
+    const store: DeliveryArtifactStore = {
+      async put() {
+        return 'unused.bin';
+      },
+      async get() {
+        return Buffer.alloc(0);
+      },
+    };
+    const { service } = seedLockedDeal('FUNDS_LOCKED', store);
+
+    await expect(
+      service.submitDelivery('LOCKED', { deliveryKey: KEY_HEX, manifest: manifestFor(KEY) }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: expect.stringContaining('ciphertextBase64 is required'),
+    });
+  });
+
+  it('leaves the deal locked when artifact storage rejects the ciphertext', async () => {
+    const store: DeliveryArtifactStore = {
+      async put() {
+        throw new Error('storage rejected the object');
+      },
+      async get() {
+        return Buffer.alloc(0);
+      },
+    };
+    const { repo, service } = seedLockedDeal('FUNDS_LOCKED', store);
+
+    await expect(
+      service.submitDelivery('LOCKED', {
+        deliveryKey: KEY_HEX,
+        manifest: { ...manifestFor(KEY), ciphertextBytes: 3 },
+        ciphertextBase64: 'AAAA',
+      }),
+    ).rejects.toThrow('storage rejected the object');
+
+    const deal = await repo.getDealByPublicId('LOCKED');
+    expect(deal?.status).toBe('FUNDS_LOCKED');
+    expect(deal?.deliverySubmitted).toBe(false);
+  });
 });
 
 describe('vaultService release and refund', () => {
@@ -223,7 +362,7 @@ describe('vaultService release and refund', () => {
     });
     gateway.setStatus(COMMITMENT, 'Received');
     gateway.setStatus(BOND_HASH, 'Received');
-    const service = createVaultService({ repo, gateway, encryption: ENCRYPTION, now: () => NOW });
+    const service = createVaultService({ repo, gateway, encryption: ENCRYPTION, now: () => NOW, config: { udtTypeScript: RUSD_SCRIPT } });
     return { repo, gateway, service };
   }
 
@@ -271,6 +410,16 @@ describe('vaultService release and refund', () => {
     expect(repo.ledger.find((entry) => entry.type === 'REFUND')?.amountMinor).toBe(78_375n);
   });
 
+  it('is idempotent when the deal is already refunded', async () => {
+    const { repo, service } = seedDelivered();
+    await service.refund('DONE');
+
+    const again = await service.refund('DONE');
+
+    expect(again.status).toBe('REFUNDED');
+    expect(repo.ledger.filter((entry) => entry.type === 'REFUND')).toHaveLength(1);
+  });
+
   it('refuses to refund an already-paid payment hold', async () => {
     const { gateway, service } = seedDelivered();
     await gateway.settleInvoice(COMMITMENT);
@@ -301,7 +450,7 @@ describe('vaultService bond seizure and projection', () => {
     });
     gateway.setStatus(COMMITMENT, 'Received');
     gateway.setStatus(BOND_HASH, 'Received');
-    const service = createVaultService({ repo, gateway, encryption: ENCRYPTION, now: () => NOW });
+    const service = createVaultService({ repo, gateway, encryption: ENCRYPTION, now: () => NOW, config: { udtTypeScript: RUSD_SCRIPT } });
     return { repo, gateway, service };
   }
 
@@ -315,7 +464,9 @@ describe('vaultService bond seizure and projection', () => {
 
     const paid = await service.payBondToBuyer('LATE', 'fiber:buyer-invoice');
     expect(paid.bondStatus).toBe('SEIZURE_PAID');
-    expect(gateway.payouts).toEqual([{ invoice: 'fiber:buyer-invoice' }]);
+    expect(gateway.payouts).toEqual([
+      { invoice: 'fiber:buyer-invoice', udtTypeScript: RUSD_SCRIPT },
+    ]);
     expect(repo.ledger.map((entry) => entry.type)).toEqual(['BOND_SEIZURE', 'BOND_PAYOUT']);
   });
 
@@ -330,6 +481,16 @@ describe('vaultService bond seizure and projection', () => {
 
     const deal = await repo.getDealByPublicId('LATE');
     expect(deal?.bondStatus).toBe('SEIZED');
+  });
+
+  it('is idempotent when the bond is already seized', async () => {
+    const { repo, service } = seedOverdue();
+    await service.seizeBond('LATE');
+
+    const again = await service.seizeBond('LATE');
+
+    expect(again.bondStatus).toBe('SEIZED');
+    expect(repo.ledger.filter((entry) => entry.type === 'BOND_SEIZURE')).toHaveLength(1);
   });
 
   it('hides preimages from the read projection', async () => {
@@ -351,5 +512,108 @@ describe('vaultService bond seizure and projection', () => {
   });
 });
 
+
+
+describe('vaultService disputes', () => {
+  function seedDisputable() {
+    const repo = new InMemoryVaultRepository();
+    const gateway = new FakeFiberGateway();
+    const paymentPreimage = encryptPreimage(KEY, ENCRYPTION.key, ENCRYPTION.keyVersion);
+    const bondPreimage = encryptPreimage(BOND_KEY, ENCRYPTION.key, ENCRYPTION.keyVersion);
+    repo.seedDeal({
+      publicId: 'DISPUTE',
+      status: 'DELIVERED',
+      deliverySubmitted: true,
+      delivery: {
+        fileName: 'x.zip',
+        mimeType: 'application/zip',
+        sizeBytes: 10,
+        ciphertextHash: `0x${'44'.repeat(32)}`,
+        plaintextHash: `0x${'55'.repeat(32)}`,
+      },
+      invoices: [
+        invoiceRecord('PAYMENT', COMMITMENT, {
+          state: 'RECEIVED',
+          encryptedPreimage: paymentPreimage.ciphertext,
+          keyVersion: paymentPreimage.keyVersion,
+        }),
+        invoiceRecord('BOND', BOND_HASH, {
+          state: 'RECEIVED',
+          encryptedPreimage: bondPreimage.ciphertext,
+          keyVersion: bondPreimage.keyVersion,
+        }),
+      ],
+      bondStatus: 'FUNDED',
+      deliveryKeyStatus: 'COMMITTED',
+    });
+    gateway.setStatus(COMMITMENT, 'Received');
+    gateway.setStatus(BOND_HASH, 'Received');
+    const service = createVaultService({
+      repo,
+      gateway,
+      encryption: ENCRYPTION,
+      now: () => NOW,
+      config: { udtTypeScript: RUSD_SCRIPT },
+    });
+    return { repo, gateway, service };
+  }
+
+  it('opens one dispute for delivered work and keeps funds locked', async () => {
+    const { repo, service } = seedDisputable();
+
+    const vault = await service.openDispute('DISPUTE', { reason: 'The logo files are missing.' });
+
+    expect(vault.status).toBe('DISPUTED');
+    expect(vault.dispute).toMatchObject({ reason: 'The logo files are missing.', status: 'OPEN' });
+    expect(await repo.getDispute('id-DISPUTE')).toMatchObject({ status: 'OPEN' });
+
+    const again = await service.openDispute('DISPUTE', { reason: 'Ignored duplicate reason.' });
+    expect(again.status).toBe('DISPUTED');
+    expect(repo.events.filter((event) => event.type === 'DISPUTE_OPENED')).toHaveLength(1);
+  });
+
+  it('refuses disputes before delivery and for short reasons', async () => {
+    const { repo, service } = seedDisputable();
+    repo.seedDeal({ publicId: 'EARLY', status: 'AWAITING_PAYMENT', creatorId: 'creator-1' });
+
+    await expect(service.openDispute('EARLY', { reason: 'not delivered' })).rejects.toMatchObject({
+      code: 'INVALID_STATE',
+    });
+    await expect(service.openDispute('DISPUTE', { reason: 'short' })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+  });
+
+  it('resolves a dispute by release and records the outcome', async () => {
+    const { repo, service } = seedDisputable();
+    await service.openDispute('DISPUTE', { reason: 'The logo files are missing.' });
+
+    const vault = await service.resolveDispute('DISPUTE', {
+      resolution: 'release',
+      note: 'Creator supplied the missing files.',
+      operator: 'operator-1',
+    });
+
+    expect(vault.status).toBe('RELEASED');
+    expect(await repo.getDispute('id-DISPUTE')).toMatchObject({
+      status: 'RESOLVED_RELEASE',
+      resolvedBy: 'operator-1',
+    });
+    expect(repo.events.map((event) => event.type)).toContain('DISPUTE_RESOLVED');
+  });
+
+  it('resolves a dispute by refund and refuses a second resolution', async () => {
+    const { repo, service } = seedDisputable();
+    await service.openDispute('DISPUTE', { reason: 'The logo files are missing.' });
+
+    const vault = await service.resolveDispute('DISPUTE', { resolution: 'refund', operator: 'operator-1' });
+    expect(vault.status).toBe('REFUNDED');
+    expect(await repo.getDispute('id-DISPUTE')).toMatchObject({ status: 'RESOLVED_REFUND' });
+
+    await expect(
+      service.resolveDispute('DISPUTE', { resolution: 'release', operator: 'operator-1' }),
+    ).rejects.toMatchObject({ code: 'INVALID_STATE' });
+  });
+});
 
 

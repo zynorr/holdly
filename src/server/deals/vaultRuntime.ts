@@ -1,12 +1,30 @@
 import { defaultFiberGateway, preimageEncryptionConfigFromEnv } from '../fiber/holdInvoice';
+import { parseFiberScript } from '../fiber/client';
+import { env } from '../env';
 import { prismaVaultRepository } from './prismaVaultRepository';
 import { createVaultService, type VaultService } from './vaultService';
+import { createFileDeliveryArtifactStore, createS3DeliveryArtifactStore } from '../delivery/artifactStore';
 
 /**
  * Builds the production-shaped vault service. The preimage key is read lazily
  * here so tests and read-only routes can import the modules without a key.
  */
 export function createRuntimeVaultService(): VaultService {
+  const rusdTypeScript = env.FIBER_RUSD_TYPE_SCRIPT
+    ? parseFiberScript(JSON.parse(env.FIBER_RUSD_TYPE_SCRIPT))
+    : undefined;
+
+  const artifactStore = env.DELIVERY_STORAGE_DRIVER === 's3'
+    ? createS3DeliveryArtifactStore({
+        endpoint: requiredStorageValue(env.DELIVERY_S3_ENDPOINT, 'DELIVERY_S3_ENDPOINT'),
+        region: env.DELIVERY_S3_REGION,
+        bucket: requiredStorageValue(env.DELIVERY_S3_BUCKET, 'DELIVERY_S3_BUCKET'),
+        accessKeyId: requiredStorageValue(env.DELIVERY_S3_ACCESS_KEY_ID, 'DELIVERY_S3_ACCESS_KEY_ID'),
+        secretAccessKey: requiredStorageValue(env.DELIVERY_S3_SECRET_ACCESS_KEY, 'DELIVERY_S3_SECRET_ACCESS_KEY'),
+        forcePathStyle: env.DELIVERY_S3_FORCE_PATH_STYLE,
+      })
+    : createFileDeliveryArtifactStore(env.DELIVERY_STORAGE_DIR);
+
   return createVaultService({
     repo: prismaVaultRepository,
     gateway: defaultFiberGateway,
@@ -14,5 +32,12 @@ export function createRuntimeVaultService(): VaultService {
     get encryption() {
       return preimageEncryptionConfigFromEnv();
     },
+    artifactStore,
+    config: { udtTypeScript: rusdTypeScript },
   });
+}
+
+function requiredStorageValue(value: string | undefined, name: string): string {
+  if (!value) throw new Error(`${name} is required when DELIVERY_STORAGE_DRIVER=s3`);
+  return value;
 }

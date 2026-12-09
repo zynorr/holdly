@@ -9,10 +9,13 @@ import type {
   SendPaymentParams,
 } from '../fiber/client';
 import type { FiberGateway } from '../fiber/holdInvoice';
+import { AppError } from '../errors';
 import type {
   VaultDealPatch,
   VaultDealRecord,
   VaultDeliveryCreate,
+  VaultDisputePatch,
+  VaultDisputeRecord,
   VaultEventCreate,
   VaultInvoiceCreate,
   VaultInvoicePatch,
@@ -30,7 +33,8 @@ export function invoiceRecord(
     role,
     paymentHash,
     invoiceString: `fiber:${paymentHash.slice(2, 10)}`,
-    amountRusdBaseUnits: 1n,
+    settlementAsset: 'RUSD',
+    amountBaseUnits: 1n,
     state: 'RECEIVED',
     expiresAt: null,
     receivedAt: new Date('2026-12-09T09:00:00Z'),
@@ -46,17 +50,22 @@ export function invoiceRecord(
 export interface SeedDealInput {
   publicId: string;
   status: VaultDealRecord['status'];
+  creatorId?: string;
   amountMinor?: bigint;
+  settlementAsset?: VaultDealRecord['settlementAsset'];
   bondBps?: number;
   bondAmountMinor?: bigint;
   bondStatus?: VaultDealRecord['bondStatus'];
   bondFundingDeadlineAt?: Date | null;
   deliveryKeyStatus?: VaultDealRecord['deliveryKeyStatus'];
+  buyerTokenHash?: string | null;
+  buyerTokenExpiresAt?: Date | null;
   deadlineAt?: Date;
   reviewWindowHours?: number;
   invoices?: VaultInvoiceRecord[];
   deliverySubmitted?: boolean;
   delivery?: VaultDealRecord['delivery'];
+  dispute?: VaultDealRecord['dispute'];
 }
 
 /** Mutable in-memory persistence for orchestration tests. */
@@ -65,22 +74,28 @@ export class InMemoryVaultRepository implements VaultRepository {
   readonly events: VaultEventCreate[] = [];
   readonly ledger: VaultLedgerCreate[] = [];
   readonly deliveries: VaultDeliveryCreate[] = [];
+  readonly disputes = new Map<string, VaultDisputeRecord>();
 
   seedDeal(input: SeedDealInput): VaultDealRecord {
     const deal: VaultDealRecord = {
       id: `id-${input.publicId}`,
       publicId: input.publicId,
+      creatorId: input.creatorId ?? '00000000-0000-4000-8000-000000000000',
       status: input.status,
       amountMinor: input.amountMinor ?? 75_000n,
+      settlementAsset: input.settlementAsset ?? 'RUSD',
       bondBps: input.bondBps ?? 1_500,
       bondAmountMinor: input.bondAmountMinor ?? 11_250n,
       bondStatus: input.bondStatus ?? 'NONE',
       bondFundingDeadlineAt: input.bondFundingDeadlineAt ?? null,
       deliveryKeyStatus: input.deliveryKeyStatus ?? 'PENDING',
+      buyerTokenHash: input.buyerTokenHash ?? null,
+      buyerTokenExpiresAt: input.buyerTokenExpiresAt ?? null,
       deadlineAt: input.deadlineAt ?? new Date('2026-12-16T10:00:00Z'),
       reviewWindowHours: input.reviewWindowHours ?? 48,
       deliverySubmitted: input.deliverySubmitted ?? input.delivery != null,
       delivery: input.delivery ?? null,
+      dispute: input.dispute ?? null,
       invoices: input.invoices ?? [],
     };
     this.deals.set(input.publicId, deal);
@@ -103,7 +118,8 @@ export class InMemoryVaultRepository implements VaultRepository {
     deal.invoices.push(
       invoiceRecord(input.role, input.paymentHash, {
         invoiceString: input.invoiceString,
-        amountRusdBaseUnits: input.amountRusdBaseUnits,
+        settlementAsset: input.settlementAsset,
+        amountBaseUnits: input.amountBaseUnits,
         state: input.state,
         expiresAt: input.expiresAt,
         tlcExpiryAt: input.tlcExpiryAt ?? null,
@@ -137,9 +153,12 @@ export class InMemoryVaultRepository implements VaultRepository {
   }
 
   async createDelivery(input: VaultDeliveryCreate): Promise<void> {
-    this.deliveries.push(input);
     const deal = [...this.deals.values()].find((candidate) => candidate.id === input.dealId);
     if (!deal) throw new Error(`unknown deal ${input.dealId}`);
+    if (deal.deliverySubmitted) {
+      throw new AppError('IDEMPOTENCY_CONFLICT', 'a delivery already exists for this deal', 409);
+    }
+    this.deliveries.push(input);
     deal.deliverySubmitted = true;
     deal.delivery = {
       fileName: input.fileName,
@@ -147,11 +166,40 @@ export class InMemoryVaultRepository implements VaultRepository {
       sizeBytes: input.fileSize,
       ciphertextHash: input.ciphertextHash,
       plaintextHash: input.plaintextHash,
+      fileKey: input.fileKey,
     };
   }
 
   async appendEvent(input: VaultEventCreate): Promise<void> {
     this.events.push(input);
+  }
+
+  async createDispute(input: { dealId: string; reason: string | null }): Promise<void> {
+    const deal = [...this.deals.values()].find((candidate) => candidate.id === input.dealId);
+    if (!deal) throw new Error(`unknown deal ${input.dealId}`);
+    const dispute: VaultDisputeRecord = {
+      dealId: input.dealId,
+      reason: input.reason,
+      status: 'OPEN',
+      resolutionNote: null,
+      resolvedBy: null,
+      resolvedAt: null,
+      createdAt: new Date(),
+    };
+    deal.dispute = dispute;
+    this.disputes.set(input.dealId, dispute);
+  }
+
+  async updateDispute(dealId: string, patch: VaultDisputePatch): Promise<void> {
+    const dispute = this.disputes.get(dealId);
+    if (!dispute) throw new Error(`unknown dispute ${dealId}`);
+    Object.assign(dispute, patch);
+    const deal = [...this.deals.values()].find((candidate) => candidate.id === dealId);
+    if (deal) deal.dispute = dispute;
+  }
+
+  async getDispute(dealId: string): Promise<VaultDisputeRecord | null> {
+    return this.disputes.get(dealId) ?? null;
   }
 
   async appendLedgerEntry(input: VaultLedgerCreate): Promise<void> {
@@ -165,6 +213,7 @@ export class FakeFiberGateway implements FiberGateway {
   readonly invoiceAddresses = new Map<string, string>();
   readonly newInvoices: NewInvoiceParams[] = [];
   readonly payouts: SendPaymentParams[] = [];
+  channels: FiberChannel[] = [];
   payoutStatus: FiberPaymentStatusWire = 'Success';
 
   setStatus(paymentHash: string, status: FiberInvoiceStatusWire): void {
@@ -191,7 +240,7 @@ export class FakeFiberGateway implements FiberGateway {
   }
 
   async listChannels(): Promise<FiberChannel[]> {
-    return [];
+    return this.channels;
   }
 
   async settleInvoice(paymentHash: string): Promise<void> {
