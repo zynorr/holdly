@@ -24,7 +24,7 @@ function NotFoundPage() {
         Page not found
       </h1>
       <p className="text-sm text-[#535353] leading-relaxed">
-        That Holdly preview route does not exist. Jump back to the landing page or open the 8-state
+        That Holdly preview route does not exist. Jump back to the landing page or open the 9-state
         demo gallery.
       </p>
       <div className="flex flex-wrap gap-3">

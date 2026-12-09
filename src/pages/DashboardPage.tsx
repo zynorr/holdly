@@ -23,6 +23,8 @@ function getNextActionLabel(state: DealState): string {
       return 'Review & share';
     case 'AWAITING_PAYMENT':
       return 'View client link';
+    case 'AWAITING_BOND':
+      return 'Fund delivery bond';
     case 'FUNDS_LOCKED':
       return 'Submit delivery';
     case 'DELIVERED':
@@ -53,7 +55,7 @@ export function DashboardPage() {
         filter === 'ALL'
           ? true
           : filter === 'ACTIVE'
-            ? ['DRAFT', 'AWAITING_PAYMENT', 'FUNDS_LOCKED', 'DELIVERED', 'DISPUTED'].includes(deal.state)
+            ? ['DRAFT', 'AWAITING_PAYMENT', 'AWAITING_BOND', 'FUNDS_LOCKED', 'DELIVERED', 'DISPUTED'].includes(deal.state)
             : ['RELEASED', 'REFUNDED', 'EXPIRED'].includes(deal.state);
 
       if (!matchesFilter) return false;

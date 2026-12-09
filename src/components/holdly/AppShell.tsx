@@ -220,7 +220,7 @@ export function AppShell({ children }: AppShellProps) {
                 <ul className="space-y-2.5 text-[#E5E5E5]">
                   <li>
                     <Link to="/demo" className="hover:text-white transition-colors">
-                      8-state gallery
+                      9-state gallery
                     </Link>
                   </li>
                   <li>

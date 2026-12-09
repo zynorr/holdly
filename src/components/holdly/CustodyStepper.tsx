@@ -4,42 +4,42 @@ import { cn } from '../../lib/utils';
 
 interface CustodyStepperProps {
   state: DealState;
+  /** Adds the creator's delivery-bond step when the deal carries a bond. */
+  bondBps?: number;
   className?: string;
 }
 
-const STEPS = [
-  { key: 'FUNDED', label: 'Payment locked', caption: 'Held before work begins' },
-  { key: 'DELIVERED', label: 'Work delivered', caption: '48-hour client review' },
-  { key: 'SETTLED', label: 'Released on approval', caption: 'RUSD or M-Pesa (demo)' },
-] as const;
+interface Step {
+  key: string;
+  label: string;
+  caption: string;
+}
 
-const AWAITING_STEPS = [
-  { key: 'AWAITING', label: 'Awaiting payment', caption: 'Link open for client checkout' },
-  STEPS[1],
-  STEPS[2],
-] as const;
+export function CustodyStepper({ state, bondBps = 0, className }: CustodyStepperProps) {
+  const bondRequired = bondBps > 0;
 
-export function CustodyStepper({ state, className }: CustodyStepperProps) {
   if (state === 'DISPUTED' || state === 'REFUNDED' || state === 'EXPIRED') {
     const meta =
       state === 'DISPUTED'
         ? {
             icon: AlertTriangle,
-            title: 'Dispute pause active — pending TLC remains locked',
+            title: 'Dispute pause active — payment and bond remain locked',
             detail: 'Release and refund actions are paused while the dispute is reviewed.',
             tone: 'bg-[#FEF2F2] border-[#DC2626]/40 text-[#B91C1C]',
           }
         : state === 'REFUNDED'
           ? {
               icon: RotateCcw,
-              title: 'Escrow cancelled — full checkout amount returned to client',
-              detail: 'The hold was cancelled and the full checkout amount returned to the client (demo).',
+              title: 'Escrow cancelled — checkout amount returned',
+              detail: bondRequired
+                ? 'The buyer hold was cancelled. A missed delivery deadline also pays the creator’s bond to the client (demo).'
+                : 'The hold was cancelled and the full checkout amount returned to the client (demo).',
               tone: 'bg-[#EBEBE8] border-[#C8C8C4] text-[#111111]',
             }
           : {
               icon: Hourglass,
               title: 'Payment link expired before funding',
-              detail: 'No client funds were held on this link.',
+              detail: 'No client funds or bond were held on this link.',
               tone: 'bg-[#F5F5F5] border-[#DCDCD8] text-[#535353]',
             };
     const Icon = meta.icon;
@@ -56,14 +56,40 @@ export function CustodyStepper({ state, className }: CustodyStepperProps) {
   }
 
   const awaitingPayment = state === 'DRAFT' || state === 'AWAITING_PAYMENT';
-  const steps = awaitingPayment ? AWAITING_STEPS : STEPS;
-  const completedIndex = awaitingPayment
-    ? -1
-    : state === 'FUNDS_LOCKED'
-      ? 0
-      : state === 'DELIVERED'
-        ? 1
-        : 2;
+
+  const steps: Step[] = [
+    awaitingPayment
+      ? { key: 'PAYMENT', label: 'Awaiting payment', caption: 'Link open for client checkout' }
+      : { key: 'PAYMENT', label: 'Payment held', caption: 'Held before work begins' },
+    ...(bondRequired
+      ? [
+          {
+            key: 'BOND',
+            label: 'Delivery bond held',
+            caption: `${(bondBps / 100).toFixed(0)}% creator performance bond`,
+          },
+        ]
+      : []),
+    { key: 'DELIVERED', label: 'Work delivered', caption: 'Encrypted · 48-hour review' },
+    {
+      key: 'SETTLED',
+      label: 'Released on approval',
+      caption: bondRequired ? 'Payment to creator · bond returned' : 'Payment to creator (demo)',
+    },
+  ];
+
+  let completedIndex: number;
+  if (awaitingPayment) {
+    completedIndex = -1;
+  } else if (state === 'AWAITING_BOND') {
+    completedIndex = 0;
+  } else if (state === 'FUNDS_LOCKED') {
+    completedIndex = bondRequired ? 1 : 0;
+  } else if (state === 'DELIVERED') {
+    completedIndex = bondRequired ? 2 : 1;
+  } else {
+    completedIndex = steps.length - 1;
+  }
 
   return (
     <div
@@ -72,7 +98,12 @@ export function CustodyStepper({ state, className }: CustodyStepperProps) {
         className,
       )}
     >
-      <ol className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-3">
+      <ol
+        className={cn(
+          'grid grid-cols-1 gap-4 sm:gap-3',
+          steps.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-3',
+        )}
+      >
         {steps.map((step, index) => {
           const isDone = index <= completedIndex;
           const isCurrent = index === completedIndex + 1 && state !== 'RELEASED';

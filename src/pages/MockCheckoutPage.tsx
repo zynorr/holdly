@@ -29,6 +29,8 @@ export function MockCheckoutPage() {
 
   const fees = calculateDealFees(deal.amountUsdCents);
   const formattedTotalDue = formatUsdFromCents(fees.buyerTotalDueCents);
+  const bondSummary = formatUsdFromCents(deal.bondAmountUsdCents);
+  const nextPreviewState = deal.bondBps > 0 ? 'AWAITING_BOND' : 'FUNDS_LOCKED';
 
   const handleCheckoutSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -38,7 +40,7 @@ export function MockCheckoutPage() {
 
   const handleContinueToStatus = () => {
     setConfirmModalOpen(false);
-    navigate(`/d/${deal.token}/status?preview=FUNDS_LOCKED`);
+    navigate(`/d/${deal.token}/status?preview=${nextPreviewState}`);
   };
 
   return (
@@ -157,8 +159,19 @@ export function MockCheckoutPage() {
           </CardHeader>
           <CardContent className="pt-5 space-y-4">
             <FeeBreakdown grossUsdCents={deal.amountUsdCents} mode="buyer" />
+            {deal.bondBps > 0 ? (
+              <div className="rounded-[2px] border border-[#DDD6FE] bg-[#F5F3FF] px-3.5 py-3 text-xs text-[#5B21B6] flex items-start gap-2.5">
+                <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="leading-relaxed">
+                  After this payment, {deal.creator.name} funds a {(deal.bondBps / 100).toFixed(0)}%
+                  delivery bond of {bondSummary}. It is a separate hold, not part of your total, and
+                  is returned when the work is delivered.
+                </p>
+              </div>
+            ) : null}
             <p className="text-xs text-[#535353] border-t border-dashed border-[#DCDCD8] pt-3">
-              Held until release · 48-hour inspection · Refund if the hold deadline passes without release.
+              Held until release · encrypted delivery · 48-hour inspection · refund plus bond if the
+              delivery deadline is missed.
             </p>
           </CardContent>
         </Card>
@@ -173,7 +186,11 @@ export function MockCheckoutPage() {
         <div className="space-y-4">
           <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-3.5 text-xs text-[#535353]">
             Next step routes you to the client status screen in the{' '}
-            <span className="font-mono-tabular font-semibold text-[#111111]">FUNDS_LOCKED</span> preview state.
+            <span className="font-mono-tabular font-semibold text-[#111111]">{nextPreviewState}</span>{' '}
+            preview state.
+            {deal.bondBps > 0
+              ? ' The creator still has to fund the delivery bond before work starts.'
+              : null}
           </div>
           <div className="flex flex-wrap justify-end gap-2">
             <button

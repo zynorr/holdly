@@ -70,6 +70,7 @@ export function AdminPage() {
                   <th className="py-3 px-4 font-medium">Deal</th>
                   <th className="py-3 px-4 font-medium">Deal state</th>
                   <th className="py-3 px-4 font-medium">Mock Fiber invoice</th>
+                  <th className="py-3 px-4 font-medium">Bond hold</th>
                   <th className="py-3 px-4 font-medium">Held-TLC expiry</th>
                   <th className="py-3 px-4 font-medium text-right">Amount</th>
                 </tr>
@@ -102,6 +103,12 @@ export function AdminPage() {
                       </td>
                       <td className="py-3 px-4 align-top font-mono-tabular text-xs text-[#111111]">
                         {deal.fiberInvoiceState}
+                      </td>
+                      <td className="py-3 px-4 align-top font-mono-tabular text-xs">
+                        <span className="text-[#111111]">{deal.bondInvoiceState ?? '—'}</span>
+                        {deal.bondBps > 0 ? (
+                          <p className="text-[#535353] mt-0.5">{deal.bondState}</p>
+                        ) : null}
                       </td>
                       <td className="py-3 px-4 align-top font-mono-tabular text-xs text-[#535353] whitespace-nowrap">
                         {formatDateTimeUtc(deal.heldTlcExpiryIso)}

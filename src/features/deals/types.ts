@@ -1,6 +1,7 @@
 export const DEAL_STATES = [
   'DRAFT',
   'AWAITING_PAYMENT',
+  'AWAITING_BOND',
   'FUNDS_LOCKED',
   'DELIVERED',
   'DISPUTED',
@@ -12,6 +13,26 @@ export const DEAL_STATES = [
 export type DealState = (typeof DEAL_STATES)[number];
 
 export type FiberInvoiceState = 'OPEN' | 'RECEIVED' | 'PAID' | 'CANCELLED' | 'EXPIRED';
+
+/**
+ * The creator's delivery bond is a second hold invoice, funded separately from
+ * the buyer's payment (docs/vault.md §3). `SEIZED` means the bond has been
+ * settled to the merchant node; paying the buyer is a separate Fiber payment,
+ * so it has its own terminal state.
+ */
+export type BondState =
+  | 'NONE'
+  | 'AWAITING_FUNDING'
+  | 'FUNDED'
+  | 'RETURNED'
+  | 'SEIZED'
+  | 'SEIZURE_PAID';
+
+/**
+ * The buyer's decryption key is the Fiber preimage. The creator commits to it
+ * up front through the invoice payment hash, then reveals it at delivery.
+ */
+export type DeliveryKeyState = 'PENDING' | 'COMMITTED' | 'REVEALED';
 
 export interface DealParty {
   name: string;
@@ -32,6 +53,13 @@ export interface DealDelivery {
   url: string;
   note: string;
   reviewEndsAtIso: string;
+  /** Encrypted artifact metadata, committed before the buyer sees any bytes. */
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  encrypted: boolean;
+  ciphertextHash: string;
+  plaintextHash: string;
 }
 
 export interface DealAuditEntry {
@@ -61,6 +89,16 @@ export interface Deal {
   heldTlcExpiryIso: string;
   demoInvoiceRef: string;
   demoTxHash: string | null;
+  /** Delivery bond, held separately from the buyer's payment (0 bps = none). */
+  bondBps: number;
+  bondAmountUsdCents: number;
+  bondAmountRusdBaseUnits: string;
+  bondState: BondState;
+  bondInvoiceState: FiberInvoiceState | null;
+  bondFundingDeadlineIso: string | null;
+  /** SHA-256 of the creator's 32-byte delivery key (the payment hash). */
+  deliveryKeyCommitment: string | null;
+  deliveryKeyState: DeliveryKeyState;
   cashoutCompleted: boolean;
   cashoutMpesaRef: string | null;
   delivery: DealDelivery | null;

@@ -2,7 +2,7 @@
 
 > **Status: not deployed.** There is no public URL, VPS, custom domain, CI/CD pipeline, or demo video. This document is a runbook for a future deployment; it does not describe a live environment.
 >
-> The project is a **testnet prototype**. Do not use it to move real money. The UI is mock data, the API is a scaffold, and the Fiber integration is a manual spike.
+> The project is a **testnet prototype**. Do not use it to move real money. The UI is mock data, the API is a scaffold, and the Fiber integration is a manual single-hold spike. The dual-hold vault and encrypted delivery are implemented in the service layer but have not been run end-to-end.
 
 ---
 
@@ -12,7 +12,7 @@
 |---|---|---|---|
 | React SPA | Working, mock data | **Yes** | Static build in `dist/`; needs SPA fallback. |
 | Express API | Scaffold | **Yes, with caveats** | Runs through `tsx`; no compiled server build. Only health and one Prisma-backed lookup. |
-| PostgreSQL schema | Defined, no migrations | **With setup** | Create the schema with `prisma migrate dev` or `prisma db push`. |
+| PostgreSQL schema | Defined; initial migration committed | **With setup** | Apply with `prisma migrate deploy` (or `prisma db push` for a disposable demo). |
 | Fiber merchant node | Manual testnet spike | **Testnet only** | Not called by the app except for a health check. RUSD leg unproven. |
 | Smart contracts | None | **N/A** | No Holdly contracts, ABIs, or deployment scripts exist. The RUSD UDT type script is an existing testnet asset, not a Holdly contract. |
 
@@ -219,22 +219,18 @@ The `User.email` column uses `citext`. Without the extension, schema creation fa
 
 ### Migrations
 
-There is **no `prisma/migrations/` directory** in the repository. Choose one of these paths:
+The initial migration is committed at `prisma/migrations/20261209000000_init/` and includes the `citext` extension.
 
 **Recommended for a durable environment**
 
-1. In a development database, run:
-
-   ```bash
-   npx prisma migrate dev --name init
-   ```
-
-2. Commit the generated `prisma/migrations/` directory.
-3. In staging/production, run:
+1. Apply the committed migration:
 
    ```bash
    npx prisma migrate deploy
    ```
+
+2. For future schema changes, create a migration in development with `npx prisma migrate dev --name <change>` and commit it.
+3. Verify the migration history and take a backup before deploying.
 
 **Disposable demo only**
 
@@ -243,6 +239,8 @@ npx prisma db push
 ```
 
 `db push` can drop or alter data without a migration history. Do not use it for a database you intend to keep.
+
+**Verification note:** the migration was generated and schema-validated offline; it has not been applied to a live PostgreSQL instance in this environment.
 
 ### Seed data
 
@@ -386,15 +384,16 @@ curl -i https://app.example.com/api/public/deals/DOESNOTEXIST
 In a browser:
 
 1. Open `/` and confirm the hero, fee example, and testnet disclaimer render.
-2. Open `/demo` and click through all eight states.
-3. Open `/deals/new`, enter a valid deal, and confirm the fee breakdown recalculates.
-4. Open a public deal, complete the mock checkout, and reach the status screen.
-5. Open the refunded fixture and confirm the copy says the **full checkout amount** is returned.
-6. Open `/admin` and confirm the mock Fiber invoice fields render.
-7. Check the browser console and network tab for errors.
-8. Run `node scripts/ui-sweep.mjs https://app.example.com` if the environment allows headless Chrome.
+2. Open `/demo` and click through all nine states, including `AWAITING_BOND`.
+3. Open `/deals/new`, enter a valid deal, choose a bond preset, and confirm the fee breakdown and vault totals recalculate.
+4. Open a public deal, complete the mock checkout, and reach the `AWAITING_BOND` status screen.
+5. Open a `FUNDS_LOCKED` deal and confirm the bond panel shows the funded bond and key commitment.
+6. Open the refunded fixture and confirm the copy says the **full checkout amount is refunded and the seized bond is paid** to the client.
+7. Open `/admin` and confirm the mock payment and bond invoice fields render.
+8. Check the browser console and network tab for errors.
+9. Run `node scripts/ui-sweep.mjs https://app.example.com` if the environment allows headless Chrome.
 
-Expected UI sweep result: **39/39** checks at 375, 768, and 1440 pixels.
+Expected UI sweep result: **60/60** checks at 375, 768, and 1440 pixels.
 
 ---
 
@@ -430,10 +429,11 @@ These are the blockers between this repository and a production-shaped deploymen
 3. **No API → Fiber route or worker**; the hold-invoice service module exists, but only `node_info` is called by the running API.
 4. **RUSD leg unproven**; later faucet claims fail verification, and the buyer node has 0 RUSD.
 5. **RUSD decimals confirmed on-chain**: the 2026-11-05 faucet output encodes 20 RUSD as `2,000,000,000` base units (8 decimals). Re-verify if the asset or network changes.
-6. **No migrations directory**; create and commit the initial migration before a durable deployment.
+6. **Migration not yet applied here**; the initial migration is committed, but no live PostgreSQL run has validated `migrate deploy` in this environment.
 7. **No auth, rate limits, idempotency, CORS, or audit middleware.**
 8. **Preimage encryption exists, but there is no storage, retrieval, or route wiring.**
-9. **No production server build**; the API runs through `tsx`.
-10. **No CI/CD, metrics, or alerts.**
+9. **The dual-hold vault flow and encrypted delivery have not been run live**, and bond seizure payout is a separate, non-atomic Fiber payment.
+10. **No production server build**; the API runs through `tsx`.
+11. **No CI/CD, metrics, or alerts.**
 
 Resolve these in roughly that order before handling real money. The first three are the difference between a UI prototype and a working end-to-end product; the rest are the difference between a demo and an operator-grade service.

@@ -1,12 +1,19 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Info } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Info, ShieldCheck } from 'lucide-react';
+import { BondPanel } from '../components/holdly/BondPanel';
 import { CopyLink } from '../components/holdly/CopyLink';
 import { DemoActionButton } from '../components/holdly/DemoActionButton';
 import { FeeBreakdown } from '../components/holdly/FeeBreakdown';
 import { buttonClasses } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { Input, Textarea } from '../components/ui/input';
+import {
+  BOND_BPS_PRESETS,
+  DEFAULT_BOND_BPS,
+  calculateBondAmountCents,
+  calculateVaultTotals,
+} from '../features/deals/bond';
 import {
   DEFAULT_DELIVERY_DAYS,
   getDemoAppUrl,
@@ -15,10 +22,12 @@ import {
   REVIEW_WINDOW_HOURS,
 } from '../features/deals/constants';
 import {
+  formatUsdFromCents,
   parseUsdInputToCents,
   validateNewDealInput,
   type NewDealValidationErrors,
 } from '../features/deals/money';
+import { cn } from '../lib/utils';
 
 export function CreateDealPage() {
   const [title, setTitle] = useState('Brand identity for Northstar Studio');
@@ -29,11 +38,13 @@ export function CreateDealPage() {
   const [clientEmail, setClientEmail] = useState('hannah@northstar.example');
   const [amountUsd, setAmountUsd] = useState('750');
   const [deliveryDays, setDeliveryDays] = useState(String(DEFAULT_DELIVERY_DAYS));
+  const [bondBps, setBondBps] = useState<number>(DEFAULT_BOND_BPS);
   const [errors, setErrors] = useState<NewDealValidationErrors>({});
   const [createdPreview, setCreatedPreview] = useState<{
     title: string;
     amountCents: number;
     link: string;
+    bondCents: number;
   } | null>(null);
 
   const liveAmountCents = useMemo(() => {
@@ -44,6 +55,11 @@ export function CreateDealPage() {
   const isOutsideRecommendedRange =
     liveAmountCents > 0 &&
     (liveAmountCents < RECOMMENDED_MIN_USD_CENTS || liveAmountCents > RECOMMENDED_MAX_USD_CENTS);
+
+  const vaultTotals = useMemo(
+    () => calculateVaultTotals(liveAmountCents, bondBps),
+    [liveAmountCents, bondBps],
+  );
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -69,6 +85,7 @@ export function CreateDealPage() {
       title: title.trim(),
       amountCents: validation.parsedAmountCents,
       link: demoUrl,
+      bondCents: vaultTotals.bondAmountCents,
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -104,6 +121,9 @@ export function CreateDealPage() {
                 <CardTitle className="mt-1">Demo deal link ready: {createdPreview.title}</CardTitle>
                 <CardDescription>
                   Share this placeholder link with your client to preview the checkout experience.
+                  The creator bond is{' '}
+                  {formatUsdFromCents(createdPreview.bondCents)} ({(bondBps / 100).toFixed(0)}%),
+                  held separately from the client total.
                 </CardDescription>
               </div>
             </div>
@@ -269,6 +289,60 @@ export function CreateDealPage() {
                 </div>
               </div>
 
+              <fieldset className="space-y-2">
+                <legend className="block text-sm font-medium text-[#111111]">
+                  Creator delivery bond
+                </legend>
+                <div
+                  className="grid grid-cols-3 gap-2"
+                  role="radiogroup"
+                  aria-label="Delivery bond percentage"
+                >
+                  {BOND_BPS_PRESETS.map((preset) => {
+                    const selected = bondBps === preset;
+                    return (
+                      <label
+                        key={preset}
+                        className={cn(
+                          'cursor-pointer rounded-[2px] border px-3 py-2.5 text-center transition-colors',
+                          selected
+                            ? 'border-[#111111] bg-[#111111] text-white'
+                            : 'border-[#DCDCD8] bg-white text-[#111111] hover:border-[#111111]',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="bond-bps"
+                          value={preset}
+                          checked={selected}
+                          onChange={() => setBondBps(preset)}
+                          className="sr-only"
+                        />
+                        <span className="block font-mono-tabular text-sm font-semibold">
+                          {(preset / 100).toFixed(0)}%
+                        </span>
+                        <span
+                          className={cn(
+                            'block text-xs font-mono-tabular mt-0.5',
+                            selected ? 'text-[#D4D4D4]' : 'text-[#535353]',
+                          )}
+                        >
+                          {formatUsdFromCents(calculateBondAmountCents(liveAmountCents, preset))}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="rounded-[2px] bg-[#F5F3FF] border border-[#DDD6FE] px-3.5 py-3 text-xs text-[#5B21B6] flex items-start gap-2.5">
+                  <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-relaxed">
+                    The bond is a second hold invoice funded by you, not added to the client’s
+                    checkout. Deliver on time and it returns to you; miss the deadline and the client
+                    receives {formatUsdFromCents(vaultTotals.buyerRefundPlusBondCents)} back in total.
+                  </p>
+                </div>
+              </fieldset>
+
               <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-3.5 flex items-start gap-2.5 text-xs text-[#535353]">
                 <Info className="h-4 w-4 text-[#6D28D9] shrink-0 mt-0.5" aria-hidden="true" />
                 <p>
@@ -292,20 +366,32 @@ export function CreateDealPage() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-5 overflow-hidden border-[#111111]">
-          <CardHeader className="bg-[#111111] text-white py-5">
-            <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#A3A3A3]">
-              [Demo fee preview]
-            </p>
-            <CardTitle className="text-white mt-0.5">Fee breakdown</CardTitle>
-            <CardDescription className="text-[#D4D4D4]">
-              Recalculates from your USD amount. All fees apply to the gross project amount.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-6">
-            <FeeBreakdown grossUsdCents={liveAmountCents} mode="full" includeCashout showAllocationBar />
-          </CardContent>
-        </Card>
+        <div className="lg:col-span-5 space-y-4">
+          <Card className="overflow-hidden border-[#111111]">
+            <CardHeader className="bg-[#111111] text-white py-5">
+              <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#A3A3A3]">
+                [Demo fee preview]
+              </p>
+              <CardTitle className="text-white mt-0.5">Fee breakdown</CardTitle>
+              <CardDescription className="text-[#D4D4D4]">
+                Recalculates from your USD amount. All fees apply to the gross project amount.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-6">
+              <FeeBreakdown grossUsdCents={liveAmountCents} mode="full" includeCashout showAllocationBar />
+            </CardContent>
+          </Card>
+
+          <BondPanel
+            grossUsdCents={liveAmountCents}
+            bondBps={bondBps}
+            bondState="NONE"
+            bondInvoiceState={null}
+            bondFundingDeadlineIso={null}
+            deliveryKeyCommitment={null}
+            deliveryKeyState="PENDING"
+          />
+        </div>
       </div>
     </div>
   );

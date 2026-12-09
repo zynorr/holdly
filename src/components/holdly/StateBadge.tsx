@@ -7,6 +7,7 @@ import {
   Lock,
   PackageCheck,
   RotateCcw,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
 import type { DealState } from '../../features/deals/types';
@@ -31,6 +32,12 @@ const STATE_META: Record<DealState, StateMeta> = {
     codeLabel: 'AWAITING_PAYMENT',
     icon: Clock,
     classes: 'bg-[#FFFBEB] text-[#B45309] border-[#F59E0B]/40',
+  },
+  AWAITING_BOND: {
+    label: 'Awaiting bond',
+    codeLabel: 'AWAITING_BOND',
+    icon: ShieldCheck,
+    classes: 'bg-[#FFF7ED] text-[#9A3412] border-[#EA580C]/35',
   },
   FUNDS_LOCKED: {
     label: 'Funds locked',
@@ -100,16 +107,18 @@ export function getStateDescription(state: DealState): string {
       return 'Prepared by the creator and ready to share with the client.';
     case 'AWAITING_PAYMENT':
       return 'Escrow link is open and waiting for the client to complete checkout.';
+    case 'AWAITING_BOND':
+      return 'Client funds are held. The creator must fund the delivery bond before work starts.';
     case 'FUNDS_LOCKED':
-      return 'Payment is held until deliverables are submitted and approved.';
+      return 'Payment and delivery bond are held until the encrypted work is submitted and approved.';
     case 'DELIVERED':
-      return 'Deliverables submitted; the 48-hour client review window is active.';
+      return 'Encrypted deliverable submitted; the 48-hour client review window is active.';
     case 'DISPUTED':
       return 'Release and refund are paused while the dispute is resolved.';
     case 'RELEASED':
-      return 'Approved by the client and released to the creator in RUSD.';
+      return 'Approved by the client; the payment was released and the bond returned.';
     case 'REFUNDED':
-      return 'Hold cancelled and the full checkout amount returned to the client.';
+      return 'Hold cancelled and the full checkout amount returned. A missed deadline also pays the bond to the client.';
     case 'EXPIRED':
       return 'Payment link closed before checkout was completed.';
   }

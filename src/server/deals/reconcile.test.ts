@@ -13,6 +13,12 @@ function input(overrides: {
   holdDeadlineAt?: Date | null;
   tlcExpiryAt?: Date | null;
   requiredHoldAt?: Date | null;
+  bondRequired?: boolean;
+  bondInvoiceState?: FiberInvoiceState | null;
+  bondFundingDeadlineAt?: Date | null;
+  bondTlcExpiryAt?: Date | null;
+  deliveryDeadlineAt?: Date | null;
+  deliveryExists?: boolean;
 }) {
   return {
     dealState: overrides.dealState,
@@ -22,6 +28,12 @@ function input(overrides: {
     tlcExpiryAt: overrides.tlcExpiryAt ?? null,
     requiredHoldAt: overrides.requiredHoldAt ?? null,
     now: NOW,
+    bondRequired: overrides.bondRequired,
+    bondInvoiceState: overrides.bondInvoiceState,
+    bondFundingDeadlineAt: overrides.bondFundingDeadlineAt,
+    bondTlcExpiryAt: overrides.bondTlcExpiryAt,
+    deliveryDeadlineAt: overrides.deliveryDeadlineAt,
+    deliveryExists: overrides.deliveryExists,
   };
 }
 
@@ -183,5 +195,162 @@ describe('Holdly reconcile decision', () => {
   it('does not auto-refund a disputed deal through the worker', () => {
     const result = decideReconcileAction(input({ dealState: 'DISPUTED', invoiceState: 'CANCELLED' }));
     expect(result).toEqual({ action: 'NOOP' });
+  });
+
+  it('asks the creator to fund the bond after the buyer payment is received', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'AWAITING_PAYMENT',
+        invoiceState: 'RECEIVED',
+        tlcExpiryAt: TLC_AFTER_REQUIRED_HOLD,
+        requiredHoldAt: REQUIRED_HOLD_AT,
+        bondRequired: true,
+      }),
+    );
+    expect(result).toEqual({
+      action: 'AWAITING_BOND',
+      nextState: 'AWAITING_BOND',
+      bondAction: 'REQUEST_FUNDING',
+    });
+  });
+
+  it('locks both holds once the bond invoice is received', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'AWAITING_BOND',
+        invoiceState: 'RECEIVED',
+        bondRequired: true,
+        bondInvoiceState: 'RECEIVED',
+        bondTlcExpiryAt: TLC_AFTER_REQUIRED_HOLD,
+      }),
+    );
+    expect(result).toEqual({ action: 'FUNDS_LOCKED', nextState: 'FUNDS_LOCKED' });
+  });
+
+  it('refunds the buyer and cleans up the bond when funding times out', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'AWAITING_BOND',
+        invoiceState: 'RECEIVED',
+        bondRequired: true,
+        bondInvoiceState: 'OPEN',
+        bondFundingDeadlineAt: new Date('2026-12-09T12:00:00Z'),
+      }),
+    );
+    expect(result).toEqual({
+      action: 'REFUNDED',
+      nextState: 'REFUNDED',
+      bondAction: 'RETURN',
+    });
+  });
+
+  it('refunds when the bond invoice is cancelled before funding', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'AWAITING_BOND',
+        invoiceState: 'RECEIVED',
+        bondRequired: true,
+        bondInvoiceState: 'CANCELLED',
+      }),
+    );
+    expect(result).toEqual({
+      action: 'REFUNDED',
+      nextState: 'REFUNDED',
+      bondAction: 'RETURN',
+    });
+  });
+
+  it('seizes the bond when a funded creator misses the delivery deadline', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'FUNDS_LOCKED',
+        invoiceState: 'RECEIVED',
+        tlcExpiryAt: TLC_AFTER_REQUIRED_HOLD,
+        bondRequired: true,
+        bondInvoiceState: 'RECEIVED',
+        deliveryDeadlineAt: new Date('2026-12-10T09:00:00Z'),
+        deliveryExists: false,
+      }),
+    );
+    expect(result).toEqual({
+      action: 'REFUNDED',
+      nextState: 'REFUNDED',
+      bondAction: 'SEIZE',
+    });
+  });
+
+  it('returns the bond to the creator when a delivered deal reaches the hold deadline', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'DELIVERED',
+        invoiceState: 'RECEIVED',
+        holdDeadlineAt: new Date('2026-12-09T12:00:00Z'),
+        tlcExpiryAt: TLC_AFTER_REQUIRED_HOLD,
+        bondRequired: true,
+        bondInvoiceState: 'RECEIVED',
+        deliveryDeadlineAt: new Date('2026-12-09T09:00:00Z'),
+        deliveryExists: true,
+      }),
+    );
+    expect(result).toEqual({
+      action: 'REFUNDED',
+      nextState: 'REFUNDED',
+      bondAction: 'RETURN',
+    });
+  });
+
+  it('returns the bond when Fiber reports the payment Paid after delivery', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'DELIVERED',
+        invoiceState: 'PAID',
+        bondRequired: true,
+        bondInvoiceState: 'RECEIVED',
+      }),
+    );
+    expect(result).toEqual({
+      action: 'RELEASED',
+      nextState: 'RELEASED',
+      bondAction: 'RETURN',
+    });
+  });
+
+  it('alerts when the bond settles before the payment decision', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'FUNDS_LOCKED',
+        invoiceState: 'RECEIVED',
+        bondRequired: true,
+        bondInvoiceState: 'PAID',
+      }),
+    );
+    expect(result).toEqual({ action: 'ADMIN_ALERT', bondAction: 'ALERT' });
+  });
+
+  it('alerts when the bond TLC expires while the payment is still held', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'FUNDS_LOCKED',
+        invoiceState: 'RECEIVED',
+        tlcExpiryAt: TLC_AFTER_REQUIRED_HOLD,
+        bondRequired: true,
+        bondInvoiceState: 'RECEIVED',
+        bondTlcExpiryAt: new Date('2026-12-10T09:00:00Z'),
+      }),
+    );
+    expect(result).toEqual({ action: 'ADMIN_ALERT', bondAction: 'ALERT' });
+  });
+
+  it('alerts when a required bond is missing while funds are locked', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'FUNDS_LOCKED',
+        invoiceState: 'RECEIVED',
+        tlcExpiryAt: TLC_AFTER_REQUIRED_HOLD,
+        bondRequired: true,
+        bondInvoiceState: 'OPEN',
+      }),
+    );
+    expect(result).toEqual({ action: 'ADMIN_ALERT', bondAction: 'ALERT' });
   });
 });

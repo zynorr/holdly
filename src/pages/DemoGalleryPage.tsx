@@ -26,11 +26,12 @@ export function DemoGalleryPage() {
             [UI preview only · noindex]
           </p>
           <h1 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111]">
-            All 8 deal states
+            All {MOCK_DEALS.length} deal states
           </h1>
           <p className="text-sm text-[#535353] max-w-2xl">
-            Inspect every Holdly lifecycle state with a dedicated mock deal. Open either the client
-            status page or the creator workspace in that exact preview state.
+            Inspect every Holdly Vault lifecycle state with a dedicated mock deal — including the
+            separate creator bond stage. Open either the client status page or the creator workspace
+            in that exact preview state.
           </p>
         </div>
         <Link to="/deals/new" className={buttonClasses('primary', 'md')}>

@@ -24,7 +24,7 @@ There is no Docker setup, no devcontainer, and no Makefile. The project uses npm
 
 | Path | Time | What you get | Needs |
 |---|---:|---|---|
-| **A. UI demo** | 2 minutes | Every screen and all eight deal states, with mock data. | Node + npm |
+| **A. UI demo** | 2 minutes | Every screen and all nine deal states, with mock data. | Node + npm |
 | **B. API + database** | 15 minutes | `/api/health` and the Prisma-backed public-deal lookup. | Node + PostgreSQL |
 | **C. Fiber spike** | 30–60 minutes | The manual CKB testnet hold-invoice lifecycle. | Node + Windows PowerShell + funded testnet nodes |
 
@@ -84,15 +84,15 @@ The UI makes **no API calls**. You can stop here.
 
 | Route | What to look at |
 |---|---|
-| `/` | Pitch, fee example, hold-invoice explainer |
-| `/demo` | All eight states; `noindex` |
+| `/` | Pitch, three-line vault hero, fee and bond example |
+| `/demo` | All nine states; `noindex` |
 | `/dashboard` | Creator dashboard, filters, empty state |
-| `/deals/new` | Validation and live fee math |
-| `/deals/deal-longway` | A `FUNDS_LOCKED` creator view |
-| `/d/tok-fjord-await` | Public deal page and buyer total |
-| `/d/tok-fjord-await/pay` | Mock checkout |
-| `/d/tok-greenline-refunded/status?preview=REFUNDED` | Full-checkout refund copy |
-| `/admin` | Mock Fiber invoice inspector |
+| `/deals/new` | Validation, live fee math, bond presets and vault totals |
+| `/deals/deal-longway` | A `FUNDS_LOCKED` creator view with a funded bond |
+| `/d/tok-fjord-await` | Public deal page, buyer total, bond terms, key commitment |
+| `/d/tok-fjord-await/pay` | Mock checkout; routes to `AWAITING_BOND` |
+| `/d/tok-greenline-refunded/status?preview=REFUNDED` | Full checkout refund plus seized bond |
+| `/admin` | Mock payment/bond invoice inspector |
 
 ---
 
@@ -126,10 +126,10 @@ The schema uses `citext` for case-insensitive emails. Without the extension, Pri
 
 ```bash
 npx prisma generate
-npx prisma migrate dev --name init
+npx prisma migrate dev
 ```
 
-`prisma migrate dev` creates `prisma/migrations/` and applies it. Commit that directory if you want reproducible deployments. There is **no migrations directory committed today**.
+The initial migration is committed at `prisma/migrations/20261209000000_init/`, including the `citext` extension. `prisma migrate dev` applies it and records the migration history. Use `prisma migrate deploy` outside development.
 
 For a disposable demo database, you can skip the migration and push the schema directly:
 
@@ -141,7 +141,7 @@ npx prisma db push
 
 There is no seed script. The only database-backed route is `GET /api/public/deals/:publicId`, and there is no `POST /api/deals`, so the route returns `404` until a deal row is inserted manually.
 
-**Verification note:** no PostgreSQL instance was available in the development environment used for this repository. The database steps above were not run end to end here, and no `prisma/migrations/` directory is committed.
+**Verification note:** no PostgreSQL instance was available in the development environment used for this repository. The migration was generated and schema-validated offline (`prisma validate`, `prisma migrate diff`), but the database steps above were not run end to end here.
 
 ### Start the API
 
@@ -238,7 +238,7 @@ npm run build
 Expected:
 
 - `npm run lint` — `tsc --noEmit` passes with no output.
-- `npm test` — **89 tests** pass (7 money, 19 state machine, 7 hold policy, 18 reconcile, 14 Fiber client, 10 preimage, 14 hold invoice).
+- `npm test` — **129 tests** pass across 10 files: 8 money, 4 bond, 26 state machine, 7 hold policy, 6 bond policy, 28 reconcile, 12 encrypted delivery, 14 Fiber client, 10 preimage, 14 hold invoice.
 - `npm run build` — Vite writes `dist/`.
 
 For the responsive smoke check, start the UI first, then:
@@ -247,7 +247,7 @@ For the responsive smoke check, start the UI first, then:
 node scripts/ui-sweep.mjs http://localhost:3003
 ```
 
-Expected: **39 checks** (12 routes plus the 404 route, at 3 viewports) report `OK`. The sweep needs Chrome or Edge. If it cannot find a browser, set `CHROME_PATH`:
+Expected: **60 checks** (19 routes plus the 404 route, at 3 viewports) report `OK`. The sweep needs Chrome or Edge. If it cannot find a browser, set `CHROME_PATH`:
 
 ```powershell
 $env:CHROME_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.exe'

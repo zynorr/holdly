@@ -93,20 +93,40 @@ describe('deal input validation', () => {
 
 describe('mock data', () => {
   it('covers every required state exactly once and computes summary totals', () => {
-    expect(MOCK_DEALS.length).toBe(8);
+    expect(MOCK_DEALS.length).toBe(DEAL_STATES.length);
     const states = new Set(MOCK_DEALS.map((d) => d.state));
     for (const state of DEAL_STATES) {
       expect(states.has(state), `Missing mock deal for state ${state}`).toBe(true);
       expect(isDealState(state)).toBe(true);
     }
+    expect(states.size).toBe(DEAL_STATES.length);
     expect(isDealState('UNKNOWN')).toBe(false);
 
     const summary = computeDashboardSummary(MOCK_DEALS);
-    // Held: FUNDS_LOCKED ($450) + DELIVERED ($800) + DISPUTED ($950) = $2,200
-    expect(summary.heldNowUsdCents).toBe(220_000);
+    // Held: AWAITING_BOND ($550) + FUNDS_LOCKED ($450) + DELIVERED ($800) + DISPUTED ($950) = $2,750
+    expect(summary.heldNowUsdCents).toBe(275_000);
+    expect(summary.heldCount).toBe(4);
     // Released net after 3% escrow on $600 = $582
     expect(summary.releasedUsdCents).toBe(58_200);
     // Awaiting payment: $1,000
     expect(summary.awaitingPaymentUsdCents).toBe(100_000);
+  });
+
+  it('gives every fixture a coherent bond and delivery-key snapshot', () => {
+    for (const deal of MOCK_DEALS) {
+      if (deal.bondState === 'NONE') {
+        expect(deal.bondInvoiceState, `${deal.id} bond invoice`).toBeNull();
+      }
+      if (deal.state === 'DRAFT') {
+        expect(deal.deliveryKeyCommitment, `${deal.id} draft commitment`).toBeNull();
+      } else {
+        expect(deal.deliveryKeyCommitment, `${deal.id} commitment`).toMatch(/^0x[0-9a-f]{64}$/);
+      }
+      if (deal.delivery) {
+        expect(deal.delivery.encrypted).toBe(true);
+        expect(deal.delivery.ciphertextHash).toMatch(/^0x[0-9a-f]{64}$/);
+        expect(deal.delivery.plaintextHash).toMatch(/^0x[0-9a-f]{64}$/);
+      }
+    }
   });
 });

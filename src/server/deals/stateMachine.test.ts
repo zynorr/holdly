@@ -18,6 +18,75 @@ describe('Holdly deal state machine', () => {
     expect(outcome).toEqual({ allowed: true, transition: 'FUNDS_LOCKED' });
   });
 
+  it('parks a bonded deal in AWAITING_BOND after the buyer payment is received', () => {
+    const outcome = resolveTransition('AWAITING_PAYMENT', 'AWAITING_BOND', {
+      actor: 'SYSTEM',
+      invoiceState: 'RECEIVED',
+      bondRequired: true,
+    });
+    expect(outcome).toEqual({ allowed: true, transition: 'AWAITING_BOND' });
+  });
+
+  it('does not lock funds directly when the payout bond is still required', () => {
+    const outcome = resolveTransition('AWAITING_PAYMENT', 'FUNDS_LOCKED', {
+      actor: 'SYSTEM',
+      invoiceState: 'RECEIVED',
+      bondRequired: true,
+    });
+    expect(outcome.allowed).toBe(false);
+  });
+
+  it('locks a bonded deal once the bond invoice is received', () => {
+    const outcome = resolveTransition('AWAITING_BOND', 'FUNDS_LOCKED', {
+      actor: 'SYSTEM',
+      invoiceState: 'RECEIVED',
+      bondInvoiceState: 'RECEIVED',
+    });
+    expect(outcome).toEqual({ allowed: true, transition: 'FUNDS_LOCKED' });
+  });
+
+  it('refunds the buyer if the creator never funds the bond', () => {
+    const outcome = resolveTransition('AWAITING_BOND', 'REFUNDED', {
+      actor: 'SYSTEM',
+      bondFundingDeadlineReached: true,
+    });
+    expect(outcome).toEqual({ allowed: true, transition: 'REFUNDED' });
+  });
+
+  it('lets the buyer claim refund plus bond after a missed delivery deadline', () => {
+    const outcome = resolveTransition('FUNDS_LOCKED', 'REFUNDED', {
+      actor: 'BUYER',
+      deliveryDeadlineMissed: true,
+      bondFunded: true,
+    });
+    expect(outcome).toEqual({ allowed: true, transition: 'REFUNDED' });
+  });
+
+  it('does not let the buyer claim a bond that was never funded', () => {
+    const outcome = resolveTransition('FUNDS_LOCKED', 'REFUNDED', {
+      actor: 'BUYER',
+      deliveryDeadlineMissed: true,
+      bondFunded: false,
+    });
+    expect(outcome.allowed).toBe(false);
+  });
+
+  it('accepts either guarded SYSTEM refund path', () => {
+    const holdDeadline = resolveTransition('FUNDS_LOCKED', 'REFUNDED', {
+      actor: 'SYSTEM',
+      holdDeadlineReached: true,
+      deliveryDeadlineMissed: false,
+    });
+    expect(holdDeadline).toEqual({ allowed: true, transition: 'REFUNDED' });
+
+    const missedDeadline = resolveTransition('FUNDS_LOCKED', 'REFUNDED', {
+      actor: 'SYSTEM',
+      deliveryDeadlineMissed: true,
+      holdDeadlineReached: false,
+    });
+    expect(missedDeadline).toEqual({ allowed: true, transition: 'REFUNDED' });
+  });
+
   it('rejects AWAITING_PAYMENT → FUNDS_LOCKED when the held TLC is already expired', () => {
     const outcome = resolveTransition('AWAITING_PAYMENT', 'FUNDS_LOCKED', {
       actor: 'SYSTEM',

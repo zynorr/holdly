@@ -1,12 +1,14 @@
 # Holdly
 
-**Escrow links for cross-border creative work. Held until delivered.**
+**Bonded delivery vaults for cross-border creative work.**
 
-Holdly is a testnet prototype for small cross-border creative projects. A creator turns a deal into a shareable escrow link. In the intended flow, the buyer pays a Fiber hold invoice, the payment is locked as a pending TLC, the creator delivers, and the merchant node either settles the payment on approval or cancels it to refund the buyer at the hold deadline.
+**Held until delivered. Bonded until it is. Encrypted until paid.**
 
-> **Project status: testnet prototype.** The React UI is an interactive demo backed by mock fixtures. The Fiber hold-invoice lifecycle has been run manually on CKB testnet, and an unwired service module now implements create/settle/cancel with encrypted preimages. The RUSD leg is not proven, and the UI is not connected to the API or to Fiber. Card, KYC, M-Pesa, and dispute flows are simulated. Demand has not been validated. No real money moves.
+Holdly is a testnet prototype for small cross-border creative projects. A creator turns a deal into a shareable vault link. In the intended flow, the buyer pays a Fiber hold invoice, the creator funds a separate delivery bond, the deliverable stays AES-256-GCM encrypted with the invoice preimage, and the merchant node settles or cancels both holds at the delivery decision.
 
-`Testnet only` · `CKB testnet` · `Fiber v0.10.1` · `No Holdly contracts` · `RUSD leg pending`
+> **Project status: testnet prototype.** The React UI is an interactive demo backed by mock fixtures. The single-invoice Fiber hold lifecycle has been run manually on CKB testnet, and unwired service modules implement hold invoices, the dual-hold bond policy, reconciliation, and encrypted delivery. RUSD, the dual-hold flow, and the encrypted-delivery flow have **not** been run end-to-end against live Fiber nodes, and the UI is not connected to the API or to Fiber. Card, KYC, M-Pesa, and dispute flows are simulated. Demand has not been validated. No real money moves.
+
+`Testnet only` · `CKB testnet` · `Fiber v0.10.1` · `No Holdly contracts` · `RUSD leg pending` · `Dual-hold flow unproven live`
 
 ---
 
@@ -20,19 +22,21 @@ The trust gap is the product problem. The payment rail is the technical problem.
 
 ### What Holdly does
 
-Holdly gives the creator one link containing the scope, price, delivery deadline, and fee breakdown. The buyer sees exactly what they will pay. The creator sees exactly what they will receive.
+Holdly gives the creator one link containing the scope, price, delivery deadline, bond terms, and fee breakdown. The buyer sees exactly what they will pay. The creator sees exactly what they will receive and what is at stake.
 
 The intended lifecycle is:
 
-1. The creator drafts a deal and shares the link.
+1. The creator drafts a deal, sets a 10–20% delivery bond, and shares the link.
 2. The buyer completes checkout.
 3. The buyer's payment is locked as a pending TLC in the Fiber payment channel.
-4. The creator delivers.
-5. The buyer has 48 hours to approve or dispute.
-6. On approval, the merchant settles the hold and the creator is paid in RUSD.
-7. If the hold deadline passes without release, the hold is cancelled and the buyer's full checkout amount is returned.
+4. The creator funds a **separate** bond hold invoice. It is not added to the buyer's total.
+5. The creator uploads an AES-256-GCM encrypted deliverable. Its key is the Fiber preimage committed by the invoice.
+6. The buyer has 48 hours to approve or dispute.
+7. On approval, the merchant settles the payment hold, returns the bond, and reveals the decryption key.
+8. If the delivery deadline passes without delivery, the buyer's full checkout amount is refunded **and** the funded bond is seized and paid to the buyer.
+9. If a delivered deal reaches the hold deadline without approval, the payment is refunded and the bond returns to the creator.
 
-The current repository demonstrates the UI, the fee and state logic, and a manual Fiber spike. It does not execute this lifecycle end to end.
+The current repository demonstrates the UI, the fee/bond/encryption logic, and a manual single-hold Fiber spike. It does not execute this lifecycle end to end.
 
 ### Who it is for
 
@@ -52,11 +56,15 @@ Fiber provides the conditional-payment primitive this prototype is built around:
 
 That gives the app a payment state it can act on. It is not a promise stored only in a database. The current repository proves the CKB hold-invoice lifecycle in a manual testnet spike and implements it in `src/server/fiber/holdInvoice.ts`; no API route or worker calls that module yet.
 
+The vault adds a **second** hold invoice for the creator's performance bond. Both holds are ordinary Fiber hold invoices with independently committed payment hashes. The bond is a performance bond, not insurance: seizure settles the bond to the merchant node first, and paying the buyer is a separate Fiber payment, so that leg is not atomic.
+
 ### What is different
 
 - **Link-first, not marketplace-first.** The creator brings the client; Holdly supplies the trust rail.
-- **Transparent fee model.** 4.5% buyer fee + 3% creator escrow fee + 2% cash-out fee. Total fees are 7.5% of the gross project amount if the creator keeps RUSD, or 9.5% with cash-out.
-- **Deadline-bound refund path.** The intended flow returns the buyer's full checkout amount, including the 4.5% client fee, if the hold deadline passes without release.
+- **A performance bond, not just escrow.** The creator has money at risk too. A missed delivery deadline refunds the buyer and pays them the bond. The bond is funded separately and never inflates the checkout total.
+- **Encrypted until settlement.** The deliverable is AES-256-GCM encrypted with the 32-byte Fiber invoice preimage. The invoice commits to `SHA-256(K)`, so the buyer can verify the key before decrypting. This follows Fiber's official encrypted-data tutorial and is implemented in `src/server/delivery/encryptedDelivery.ts`.
+- **Transparent fee model.** 4.5% buyer fee + 3% creator escrow fee + 2% cash-out fee. Total fees are 7.5% of the gross project amount if the creator keeps RUSD, or 9.5% with cash-out. The bond is not a fee.
+- **Deadline-bound refund path.** The intended flow returns the buyer's full checkout amount, including the 4.5% client fee, if the hold deadline passes without release. A missed delivery deadline additionally pays the funded bond to the buyer.
 - **No client node or wallet UX in the target product.** The buyer should see a checkout, not channel management. This is a design goal; the current UI is a mock checkout.
 
 ---
@@ -67,27 +75,29 @@ That gives the app a payment state it can act on. It is not a promise stored onl
 
 | Feature | What you can do | What is real vs mock |
 |---|---|---|
-| Landing page | Read the product explanation, fee example, and escrow explainer; open the receipt preview. | Real UI; all numbers are demo fixtures. |
-| Demo gallery | Inspect all eight deal states with one fixture per state. | Real UI; fixtures are mock data. |
+| Landing page | Read the three-line vault explanation, fee example, bond example, and encrypted-delivery narrative; open the receipt preview. | Real UI; all numbers are demo fixtures. |
+| Demo gallery | Inspect all nine deal states with one fixture per state, including `AWAITING_BOND`. | Real UI; fixtures are mock data. |
 | Creator dashboard | Search, filter by active/closed, toggle an empty state, and open any deal. | Real UI; no auth or database. |
-| Create deal form | Enter scope, client, amount, and delivery days; see validation and a fee breakdown that recalculates as you type; generate a placeholder link. | Real validation and fee math; no deal is persisted and no invoice is created. |
-| Creator deal detail | Switch between preview states, view the timeline, delivery panel, and state-specific actions. | Real UI; state switching is a local preview. |
-| Public deal page | See scope, parties, buyer total, fee breakdown, and the refund path. | Real UI; fixture data. |
+| Create deal form | Enter scope, client, amount, delivery days, and a 10%/15%/20% bond preset; see validation, fee breakdown, and vault totals recalculate as you type; generate a placeholder link. | Real validation, fee and bond math; no deal is persisted and no invoice is created. |
+| Creator deal detail | Switch between preview states, view the timeline, fund the bond (demo), submit an encrypted delivery, and see the key commitment. | Real UI; state switching is a local preview. |
+| Public deal page | See scope, parties, buyer total, fee breakdown, bond terms, key commitment, and the refund-plus-bond path. | Real UI; fixture data. |
 | Mock checkout | Open the prefilled demo card and confirmation modal; continue to the status screen. | No card network, payment SDK, or Fiber invoice call. |
-| Client status page | Preview every state with `?preview=STATE`; see the escrow steps, timeline, and refund/dispute cards. | Real UI; preview state is a query parameter. |
-| Receipt | View and print a receipt with fee lines, mock invoice reference, and mock transaction hash. | Real UI; no payment was created. |
+| Client status page | Preview every state with `?preview=STATE`; see the payment/bond/review steps, encrypted delivery card, and refund/dispute cards. | Real UI; preview state is a query parameter. |
+| Receipt | View and print a receipt with fee lines, the separate bond line, mock invoice reference, and mock transaction hash. | Real UI; no payment was created. |
 | Cash-out preview | Enter a mock Kenyan phone number and see the 3% escrow + 2% cash-out math. | No M-Pesa transaction. |
-| Admin inspector | Inspect the mock Fiber invoice state, held-TLC expiry, and audit log for each fixture. | Static table; no Fiber RPC or database. |
-| Responsive sweep | Run the headless 375/768/1440 check across all routes. | Real browser check; requires Chrome or Edge. |
+| Admin inspector | Inspect the mock payment and bond invoice states, held-TLC expiry, and audit log for each fixture. | Static table; no Fiber RPC or database. || Responsive sweep | Run the headless 375/768/1440 check across all routes. | Real browser check; requires Chrome or Edge. |
 
 ### Implemented logic, tested but not wired to the UI
 
 | Module | What it does | Tests |
 |---|---|---|
-| [`src/features/deals/money.ts`](src/features/deals/money.ts) | Integer-cent fee math, USD/RUSD base-unit conversion, USD input parsing, deal validation. | 7 tests in [`money.test.ts`](src/features/deals/money.test.ts) |
-| [`src/server/deals/stateMachine.ts`](src/server/deals/stateMachine.ts) | Allowed deal transitions, actors, guards, and invalid-transition errors. | 17 tests in [`stateMachine.test.ts`](src/server/deals/stateMachine.test.ts) |
+| [`src/features/deals/money.ts`](src/features/deals/money.ts) | Integer-cent fee math, USD/RUSD base-unit conversion, USD input parsing, deal validation. | 8 tests in [`money.test.ts`](src/features/deals/money.test.ts) |
+| [`src/features/deals/bond.ts`](src/features/deals/bond.ts) | Bond presets, bps math, and vault totals (buyer total vs separate bond vs refund-plus-bond). | 4 tests in [`bond.test.ts`](src/features/deals/bond.test.ts) |
+| [`src/server/deals/stateMachine.ts`](src/server/deals/stateMachine.ts) | Allowed deal transitions, actors, guards, `AWAITING_BOND`, and invalid-transition errors. | 26 tests in [`stateMachine.test.ts`](src/server/deals/stateMachine.test.ts) |
 | [`src/server/deals/holdPolicy.ts`](src/server/deals/holdPolicy.ts) | 48-hour review window, 7-day final expiry delta, 1-hour buffer, and hold-deadline calculation. | 7 tests in [`holdPolicy.test.ts`](src/server/deals/holdPolicy.test.ts) |
-| [`src/server/deals/reconcile.ts`](src/server/deals/reconcile.ts) | Maps Fiber invoice observations to app actions: lock, expire, release, refund, or admin alert. | 18 tests in [`reconcile.test.ts`](src/server/deals/reconcile.test.ts) |
+| [`src/server/deals/bondPolicy.ts`](src/server/deals/bondPolicy.ts) | 24-hour bond funding window, capped before the deal hold deadline. | 6 tests in [`bondPolicy.test.ts`](src/server/deals/bondPolicy.test.ts) |
+| [`src/server/deals/reconcile.ts`](src/server/deals/reconcile.ts) | Maps payment and bond invoice observations to app actions: lock, bond request, release, return, seize, refund, or admin alert. | 28 tests in [`reconcile.test.ts`](src/server/deals/reconcile.test.ts) |
+| [`src/server/delivery/encryptedDelivery.ts`](src/server/delivery/encryptedDelivery.ts) | AES-256-GCM delivery encryption, strict manifest schema, SHA-256 commitments, key-to-payment-hash verification, tamper rejection. | 12 tests in [`encryptedDelivery.test.ts`](src/server/delivery/encryptedDelivery.test.ts) |
 
 ### Backend scaffold
 
@@ -122,6 +132,9 @@ Full commands, addresses, channel outpoint, and the RUSD blocker are in [`docs/f
 - Auth, sessions, email delivery, and file uploads.
 - FX conversion; the demo uses `1 RUSD = 1 USD`.
 - Fiber invoice creation, settlement, cancellation, and reconciliation inside the app.
+- The live dual-hold flow: no run has funded both a payment hold and a bond hold on testnet.
+- Live encrypted-delivery upload/download; encryption and manifests are implemented and unit-tested, but no Fiber-settled round trip has been executed.
+- Bond seizure payout to the buyer; the service models the separate payout step, but it has not been executed live.
 - RUSD channel funding and the RUSD hold-invoice lifecycle.
 - Public deployment, custom domain, CI/CD, and a demo video.
 - Holdly smart contracts (none exist).
@@ -140,7 +153,7 @@ These captures show the real local UI at 1440px. They were cropped from the full
 |---|---|
 | ![Holdly create deal form](docs/assets/screenshots/create-deal.png) | ![Holdly public deal page](docs/assets/screenshots/public-deal.png) |
 
-![Demo gallery showing all eight deal states](docs/assets/screenshots/demo-gallery.png)
+![Demo gallery showing all nine deal states](docs/assets/screenshots/demo-gallery.png)
 
 **Public application URL:** none yet. The project has not been deployed.
 
@@ -150,13 +163,14 @@ These captures show the real local UI at 1440px. They were cropped from the full
 
 ### Local walkthrough
 
-1. Open `/demo` and point out the eight states: `DRAFT`, `AWAITING_PAYMENT`, `FUNDS_LOCKED`, `DELIVERED`, `DISPUTED`, `RELEASED`, `REFUNDED`, `EXPIRED`.
-2. Open the `AWAITING_PAYMENT` fixture at `/d/tok-fjord-await`; show the buyer total, fee breakdown, and refund path.
+1. Open `/demo` and point out the nine states: `DRAFT`, `AWAITING_PAYMENT`, `AWAITING_BOND`, `FUNDS_LOCKED`, `DELIVERED`, `DISPUTED`, `RELEASED`, `REFUNDED`, `EXPIRED`.
+2. Open the `AWAITING_PAYMENT` fixture at `/d/tok-fjord-await`; show the buyer total, fee breakdown, bond terms, key commitment, and refund path.
 3. Click **Pay $1,045.00 (demo)**; show the prefilled demo card and the “no card was charged” modal; continue to the status screen.
-4. Open the `FUNDS_LOCKED` fixture at `/deals/deal-longway`; show the creator view and the delivery/review state.
-5. Open the `REFUNDED` fixture at `/d/tok-greenline-refunded/status?preview=REFUNDED`; show the full checkout amount returned.
-6. Open `/admin`; show the mock Fiber invoice state and held-TLC expiry.
-7. Read [`docs/fiber.md`](docs/fiber.md): the CKB hold lifecycle is proven; RUSD and app wiring are the remaining gaps.
+4. Land on `AWAITING_BOND`; show that the buyer payment is held but the creator still has to fund the separate bond.
+5. Open `/deals/deal-longway`; show the creator view, the funded bond, the encrypted-delivery key commitment, and the review state.
+6. Open `/d/tok-greenline-refunded/status?preview=REFUNDED`; show the full checkout amount returned plus the seized bond.
+7. Open `/admin`; show the mock payment and bond invoice states and held-TLC expiry.
+8. Read [`docs/vault.md`](docs/vault.md) for the vault lifecycle and [`docs/fiber.md`](docs/fiber.md) for the proven single-hold lifecycle and the remaining gaps.
 
 ---
 
@@ -185,25 +199,33 @@ Every arrow above is local React state or a URL query parameter. The demo makes 
 ### Intended production flow
 
 ```text
-Creator creates deal ──► API persists draft + fee ledger
+Creator creates deal ──► API persists draft + fee ledger + bond terms
         │
         ▼
-API requests a Fiber hold invoice from the merchant node
+API commits SHA-256(K) as the payment hash and requests a Fiber hold invoice
         │
         ▼
-Buyer pays ──► invoice Received ──► deal FUNDS_LOCKED
+Buyer pays ──► payment hold Received ──► AWAITING_BOND
         │
         ▼
-Creator delivers ──► buyer review window (48h)
+Creator funds a second hold invoice (bond, separate from buyer total)
         │
-        ├── approve ──► settle_invoice(preimage) ──► Paid ──► RELEASED
+        ▼
+Both holds Received ──► FUNDS_LOCKED
         │
-        ├── hold deadline ──► cancel_invoice ──► Cancelled ──► REFUNDED
+        ▼
+Creator uploads AES-256-GCM ciphertext + manifest ──► buyer review (48h)
+        │
+        ├── approve ──► settle payment ──► Paid ──► RELEASED + return bond + reveal K
+        │
+        ├── delivery deadline missed ──► refund payment + seize bond ──► REFUNDED
+        │
+        ├── hold deadline ──► cancel payment ──► REFUNDED (bond returns)
         │
         └── dispute ──► admin review ──► settle or cancel
 ```
 
-The app is responsible for the hold deadline after `Received`; it must not rely on the invoice's payment expiry. A disputed deal is resolved by an admin; the worker does not auto-cancel it. The state machine and reconcile module encode the intended transitions, but the API routes and worker that would execute them are not built.
+The app is responsible for the hold deadline after `Received`; it must not rely on the invoice's payment expiry. A disputed deal is resolved by an admin; the worker does not auto-cancel it. The state machine and reconcile module encode the intended transitions, including the separate bond decisions, but the API routes and worker that would execute them are not built.
 
 ### System diagram
 
@@ -260,7 +282,9 @@ All fees apply to the gross project amount. At $750:
 | Total fees with cash-out | $71.25 (9.5% of gross) |
 | Total fees keeping RUSD | $56.25 (7.5% of gross) |
 
-On a refund, the intended ledger reverses the creator payable and platform fee and returns the buyer's full checkout amount. The `REFUNDED` fixture shows `$940.50` returned on a `$900.00` deal.
+The 15% delivery bond on the same $750 deal is **$112.50**, funded by the creator in a separate hold. The buyer still pays **$783.75**; the bond is not added to that total. If the creator misses the delivery deadline, the buyer receives **$783.75 + $112.50 = $896.25** in total (payment refund plus seized bond).
+
+On a refund, the intended ledger reverses the creator payable and platform fee and returns the buyer's full checkout amount. The `REFUNDED` fixture shows the `$940.50` checkout amount plus the `$135.00` bond returned to the client on a `$900.00` deal.
 
 The fee model is implemented in the UI and unit tests. No real payment is processed.
 
@@ -275,10 +299,11 @@ The fee model is implemented in the UI and unit tests. No real payment is proces
 | Routing | `react-router-dom` 7 | 12 routes plus a 404 |
 | UI motion | `motion` 12, `lucide-react` | Receipt tilt, icons, transitions |
 | Backend | Node.js, Express 4, Zod 4, Pino 10 | API scaffold, validation, structured logs |
-| Database | PostgreSQL + Prisma 6 | Schema and deal lookup; no migrations committed |
-| Blockchain | CKB testnet (`Fibt`), Fiber `v0.10.1` | Hold invoices and TLC lifecycle in the manual spike |
+| Database | PostgreSQL + Prisma 6 | Schema and initial migration committed; deal lookup only |
+| Blockchain | CKB testnet (`Fibt`), Fiber `v0.10.1` | Single hold-invoice lifecycle in the manual spike; dual-hold services implemented but not run live |
 | Asset | RUSD testnet UDT | Intended settlement asset; 8 decimals, **leg not proven** |
-| Testing | Vitest 5, `tsc --noEmit` | 89 unit tests and type checking |
+| Cryptography | Node `crypto` (AES-256-GCM, SHA-256) | Bond commitment and encrypted delivery; unit-tested, not wired live |
+| Testing | Vitest 5, `tsc --noEmit` | 129 unit tests and type checking |
 | Browser checks | Headless Chrome/Edge via CDP | 39 responsiveness checks at 375/768/1440 |
 | Tooling | `tsx`, npm | API execution and dependency management |
 
@@ -367,11 +392,13 @@ The API needs a database only for the Prisma-backed deal lookup. The UI does not
 ```bash
 createdb holdly
 psql holdly -c "CREATE EXTENSION IF NOT EXISTS citext;"
-npx prisma migrate dev --name init
+npx prisma migrate dev
 npx prisma generate
 ```
 
-If you prefer a disposable schema instead of a migration:
+The initial migration is committed at `prisma/migrations/20261209000000_init/migration.sql`. It creates the `citext` extension and the full vault schema, including `AWAITING_BOND`, invoice-scoped preimages, bond fields, and delivery manifest fields.
+
+If you prefer a disposable schema instead of applying the migration:
 
 ```bash
 npx prisma db push
@@ -379,7 +406,7 @@ npx prisma db push
 
 There is no seed script. The frontend does not read from the database, and there is no `POST /api/deals` route, so the public-deal endpoint returns `404` until a deal is inserted manually.
 
-**Verification note:** no PostgreSQL instance was available in the development environment used for this repository. The database commands above are documented from the Prisma schema and scripts, but they were not run end to end here. The repository also has no committed `prisma/migrations/` directory.
+**Verification note:** no PostgreSQL instance was available in the development environment used for this repository. The migration was generated and validated offline (`prisma validate`, `prisma migrate diff`), but `migrate dev`/`migrate deploy` were not run end to end here.
 
 ### 6. Run the Fiber spike (optional, testnet only)
 
@@ -407,7 +434,7 @@ The sweep requires a running UI and Chrome/Edge. It writes screenshots to the OS
 |---|---|
 | `/` | Landing page and fee explainer |
 | `/login` | Static mock creator sign-in |
-| `/dashboard` | Creator dashboard with 8 mock deals |
+| `/dashboard` | Creator dashboard with 9 mock deals |
 | `/deals/new` | Create-deal form and fee preview |
 | `/deals/:id` | Creator deal detail and preview state switcher |
 | `/deals/:id/receipt` | Printable demo receipt |
@@ -416,7 +443,7 @@ The sweep requires a running UI and Chrome/Edge. It writes screenshots to the OS
 | `/d/:token/pay` | Mock card checkout |
 | `/d/:token/status` | Client status with `?preview=STATE` |
 | `/admin` | Static admin / Fiber invoice inspector |
-| `/demo` | All 8 states, `noindex` |
+| `/demo` | All 9 states, `noindex` |
 
 ---
 
@@ -538,20 +565,23 @@ node scripts/ui-sweep.mjs http://localhost:3003
 
 | File | Tests | Covers |
 |---|---:|---|
-| `src/features/deals/money.test.ts` | 7 | $750 fee math, 8-decimal RUSD base-unit conversion, derived bps labels, USD parsing, validation, 8-state fixture coverage, dashboard totals |
-| `src/server/deals/stateMachine.test.ts` | 19 | Allowed/blocked transitions, actor guards, TLC-expiry guards, refund-on-short-hold, system refund deadline, terminal states, invalid transitions |
+| `src/features/deals/money.test.ts` | 8 | $750 fee math, 8-decimal RUSD base-unit conversion, derived bps labels, USD parsing, validation, 9-state fixture coverage, dashboard totals |
+| `src/features/deals/bond.test.ts` | 4 | Bond presets, bps math, buyer total unchanged by bond, refund-plus-bond totals |
+| `src/server/deals/stateMachine.test.ts` | 26 | Allowed/blocked transitions, actor guards, TLC-expiry guards, `AWAITING_BOND`, bond funding/invoice guards, dual refund paths, terminal states |
 | `src/server/deals/holdPolicy.test.ts` | 7 | Required hold, deadline vs TLC expiry, buffer, review window, 7-day delta, missing TLC |
-| `src/server/deals/reconcile.test.ts` | 18 | Lock, expire, release, refund, short-hold refund, expired-TLC precedence, admin alert, terminal-state safety |
+| `src/server/deals/bondPolicy.test.ts` | 6 | 24-hour funding window, capping before the deal deadline, boundary cases |
+| `src/server/deals/reconcile.test.ts` | 28 | Lock, bond request, expire, release, bond return, bond seizure, refund, short-hold refund, expired-TLC precedence, admin alert, terminal-state safety |
+| `src/server/delivery/encryptedDelivery.test.ts` | 12 | AES-256-GCM round-trip, fresh IV, manifest schema, key/payment-hash binding, tamper/wrong-key/malformed rejection, size/hash commitments |
 | `src/server/fiber/client.test.ts` | 14 | Array RPC params, wire status mapping, hex/numeric TLC-expiry parsing, malformed-hex rejection, typed `new_invoice`/`send_payment`/`get_payment`, settle/cancel |
 | `src/server/fiber/preimage.test.ts` | 10 | CSPRNG preimage, SHA-256 commitment vector, AES-256-GCM round-trip, fresh IV, tamper/wrong-key rejection, key parsing |
 | `src/server/fiber/holdInvoice.test.ts` | 14 | Create with `Fibt` + `sha256` + RUSD script, final-delta bounds, encrypted-only storage, settle polling, `SETTLEMENT_PENDING`, idempotent Paid/Cancelled, TLC expiry |
-| **Total** | **89** | |
+| **Total** | **129** | |
 
-With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 89 passing tests.
+With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 129 passing tests across 10 files.
 
 ### UI sweep
 
-`scripts/ui-sweep.mjs` launches headless Chrome/Edge through the DevTools protocol and visits all 12 routes plus the 404 route at 375px, 768px, and 1440px. It checks:
+`scripts/ui-sweep.mjs` launches headless Chrome/Edge through the DevTools protocol and visits all 19 routes plus the 404 route at 375px, 768px, and 1440px, including the `AWAITING_BOND`, `DELIVERED`, `RELEASED`, and `REFUNDED` vault screens in both client and creator views. It checks:
 
 - horizontal overflow,
 - uncaught exceptions and console errors,
@@ -559,7 +589,7 @@ With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 89 passing tests.
 - the Anton display font,
 - the landing-page hero image.
 
-It also writes full-page screenshots to the OS temp folder. The sweep reports 39/39 checks against the local demo.
+It also writes full-page screenshots to the OS temp folder. The sweep reports 60/60 checks against the local demo.
 
 ### Limitations
 
@@ -573,10 +603,13 @@ It also writes full-page screenshots to the OS temp folder. The sweep reports 39
 
 | Gap | Detail | Status |
 |---|---|---|
-| No migrations | `prisma/schema.prisma` exists, but there is no `prisma/migrations` directory. | Use `prisma db push` for a demo, or create the initial migration. |
+| Dual-hold flow unproven live | The payment hold has been proven on testnet, but no run has funded a payment hold **and** a bond hold in sequence. The state machine and reconcile worker are unit-tested only. | **Open.** Do not claim a live vault demo. |
+| Encrypted delivery unproven live | AES-256-GCM and the manifest schema are tested, but no Fiber-settled key reveal or uploaded ciphertext has completed end to end. | **Open.** Keep the encrypted-delivery demo labeled as a UI preview. |
+| Bond seizure payout is not atomic | Seizure settles the bond to the merchant node; paying the buyer is a separate Fiber payment. A failure between the two leaves funds at the merchant node. | Documented limitation; operator reconciliation required. |
 | Unused service helpers | `createDealDraft` and `computeDealDeadline` exist in `dealsService.ts`, but no route calls them. | Document as scaffold or remove in a code change. |
 | Prisma advisories | `npm audit` reports 4 high-severity issues in Prisma 6 dev tooling. The suggested fix is a Prisma 7 major upgrade. | Deferred to avoid breaking the pinned Prisma 6 client. |
 | Unproven RUSD leg | The UI uses 8-decimal RUSD base units, but no RUSD channel or UDT invoice has passed on testnet. | **Open.** Keep the RUSD settlement disclaimer until the lifecycle is repeated with RUSD. |
+| Unrun migration | The initial migration is committed and schema-validated, but it has not been applied to a live PostgreSQL instance here. | **Open** until a database is available. |
 
 ---
 
@@ -606,7 +639,7 @@ There is no separate production server build script. For a real deployment, add 
 
 - Provision PostgreSQL.
 - Run `CREATE EXTENSION IF NOT EXISTS citext;`.
-- Run `npx prisma migrate deploy` if migrations are added; the repository currently has no `prisma/migrations` directory.
+- Run `npx prisma migrate deploy`; the initial migration is committed under `prisma/migrations/`.
 - Back up the database and restrict network access.
 
 ### Fiber
@@ -636,12 +669,15 @@ See [`docs/deployment.md`](docs/deployment.md) for a fuller checklist. The deplo
 - Replace mock fixtures with Prisma queries and add a seed script.
 - Add creator auth/session and buyer link access control.
 - Wire the implemented hold-invoice service to API routes; it currently has no route or worker.
-- Add a worker that polls invoices and calls `cancel_invoice` at `hold_deadline_at`.
+- Wire the vault service: issue the payment hold and bond hold, persist invoice roles, and expose the encrypted delivery flow.
+- Add a worker that polls both invoices and calls `cancel_invoice` at `hold_deadline_at`, returns or seizes the bond, and raises `ADMIN_ALERT` on inconsistent states.
 - Persist encrypted preimages (the AES-256-GCM service exists) and add idempotency keys around payment actions.
 
 **Blockchain**
 
 - Complete the RUSD channel and UDT invoice lifecycle.
+- Run the dual-hold flow end to end on testnet: payment hold → bond hold → encrypted delivery → settle/cancel.
+- Implement the separate bond-seizure payout to the buyer and record both transaction legs.
 - Reconcile the documented 8-decimal RUSD configuration with the UI constants.
 - Record verifiable testnet transaction and channel evidence with explorer links.
 - Decide whether the creator share remains on the merchant node or moves to a separate node.
@@ -694,14 +730,18 @@ holdly/
 ├── vite.config.ts
 ├── tsconfig.json
 ├── prisma/
-│   └── schema.prisma
+│   ├── schema.prisma
+│   └── migrations/             # Initial vault migration (+ citext)
 ├── src/
 │   ├── pages/                  # 12 route pages
 │   ├── components/
-│   │   ├── holdly/             # Deal, receipt, state, and fee components
+│   │   ├── holdly/             # Deal, receipt, bond, state, and fee components
 │   │   └── ui/                 # Button, card, dialog, input primitives
-│   ├── features/deals/         # Types, constants, money, fixtures
-│   ├── server/                 # Express API, Prisma client, Fiber RPC
+│   ├── features/deals/         # Types, constants, money, bond, fixtures
+│   ├── server/
+│   │   ├── deals/              # State machine, policies, reconcile
+│   │   ├── delivery/           # AES-256-GCM encrypted delivery
+│   │   └── fiber/              # Fiber RPC, preimage, hold invoices
 │   ├── assets/                 # Hero image
 │   ├── App.tsx
 │   ├── main.tsx
@@ -714,6 +754,7 @@ holdly/
     ├── getting-started.md
     ├── deployment.md
     ├── fiber.md
+    ├── vault.md
     └── assets/screenshots/
 ```
 
@@ -724,6 +765,7 @@ holdly/
 ## Documentation
 
 - [Architecture](docs/architecture.md) — components, data flow, state machine, security boundaries.
+- [Vault design](docs/vault.md) — dual hold invoices, bond policy, encrypted delivery, failure modes.
 - [Getting started](docs/getting-started.md) — setup, database, Fiber, and troubleshooting.
 - [Deployment](docs/deployment.md) — build, hosting, database, and Fiber checklist.
 - [Fiber integration notes](docs/fiber.md) — CKB testnet spike results, RPC methods, addresses, and the RUSD blocker.

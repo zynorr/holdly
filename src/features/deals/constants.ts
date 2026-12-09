@@ -1,9 +1,9 @@
 export const HOLDLY_NAME = 'Holdly';
-export const HOLDLY_TAGLINE = 'Held until delivered.';
-export const HOLDLY_DESCRIPTOR = 'Escrow links for cross-border creative work.';
+export const HOLDLY_TAGLINE = 'Held until delivered. Bonded until it is. Encrypted until paid.';
+export const HOLDLY_DESCRIPTOR = 'Bonded delivery vaults for cross-border creative work.';
 
 export const TESTNET_DISCLAIMER =
-  'Holdly is a UI demo with mock deals; no real money moves. Fiber holds are proven on CKB testnet; the RUSD leg is pending. Card, KYC, M-Pesa, and dispute flows are simulated. Demand is unvalidated.';
+  'Holdly is a UI demo with mock deals; no real money moves. Fiber hold invoices are proven on CKB testnet; the dual-hold bond flow and encrypted delivery are implemented in the service layer but not yet run end-to-end. The RUSD leg is pending. Card, KYC, M-Pesa, and dispute flows are simulated. Demand is unvalidated.';
 
 /**
  * Demo conversion rate: 1 RUSD = 1 USD.

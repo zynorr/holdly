@@ -9,10 +9,13 @@ import {
   PackageCheck,
   Receipt,
   RotateCcw,
+  ShieldCheck,
 } from 'lucide-react';
+import { BondPanel } from '../components/holdly/BondPanel';
 import { CustodyStepper } from '../components/holdly/CustodyStepper';
 import { DealTimeline } from '../components/holdly/DealTimeline';
 import { DemoActionButton } from '../components/holdly/DemoActionButton';
+import { EncryptedDeliveryCard } from '../components/holdly/EncryptedDeliveryCard';
 import { FeeBreakdown } from '../components/holdly/FeeBreakdown';
 import { Money } from '../components/holdly/Money';
 import { PreviewStateSwitcher } from '../components/holdly/PreviewStateSwitcher';
@@ -84,7 +87,7 @@ export function ClientStatusPage() {
         <span>UI preview — no payment was created</span>
       </div>
 
-      <CustodyStepper state={activeState} />
+      <CustodyStepper state={activeState} bondBps={deal.bondBps} />
 
       <PreviewStateSwitcher
         currentState={activeState}
@@ -117,6 +120,63 @@ export function ClientStatusPage() {
         </Card>
       ) : null}
 
+      {activeState === 'AWAITING_BOND' ? (
+        <Card className="border-[#EA580C]">
+          <CardHeader className="border-b border-dashed border-[#DCDCD8] bg-[#FFF7ED]/60">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="h-5 w-5 text-[#EA580C] mt-0.5 shrink-0" aria-hidden="true" />
+                <div>
+                  <CardTitle>
+                    Client payment is held. {deal.creator.name} must fund the delivery bond.
+                  </CardTitle>
+                  <CardDescription>
+                    A second hold invoice locks {(deal.bondBps / 100).toFixed(0)}% of the deal as a
+                    performance bond. Work starts once both holds are live.
+                  </CardDescription>
+                </div>
+              </div>
+              <StateBadge state="AWAITING_BOND" />
+            </div>
+          </CardHeader>
+          <CardContent className="pt-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-4">
+              <div>
+                <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353]">
+                  Client payment held (demo)
+                </p>
+                <Money
+                  amountUsdCents={fees.buyerTotalDueCents}
+                  className="text-lg font-semibold text-[#5B21B6]"
+                />
+              </div>
+              <div className="text-right">
+                <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#535353]">
+                  Bond still required
+                </p>
+                <Money
+                  amountUsdCents={deal.bondAmountUsdCents}
+                  className="text-lg font-semibold text-[#9A3412]"
+                />
+              </div>
+            </div>
+            {deal.bondBps > 0 ? (
+              <DemoActionButton
+                variant="outline"
+                onClick={() => setPreviewState('FUNDS_LOCKED')}
+                demoHint="UI preview — fast-forwards to both holds funded"
+              >
+                Simulate creator bond funding (demo)
+              </DemoActionButton>
+            ) : (
+              <p className="text-sm text-[#535353]">
+                This preview has no bond configured, so the deal locks after payment.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
       {activeState === 'FUNDS_LOCKED' ? (
         <Card className="border-[#111111]">
           <CardHeader className="border-b border-dashed border-[#DCDCD8] bg-[#F5F3FF]/60">
@@ -125,11 +185,12 @@ export function ClientStatusPage() {
                 <Lock className="h-5 w-5 text-[#6D28D9] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <CardTitle>
-                    Funds locked (demo). {deal.creator.name} has until{' '}
+                    Payment and bond locked (demo). {deal.creator.name} has until{' '}
                     {formatShortDate(deal.deliveryDeadlineIso)} to deliver.
                   </CardTitle>
                   <CardDescription>
-                    In this preview, the escrow hold remains until deliverables are uploaded and reviewed.
+                    The creator cannot walk away with the client’s payment without also losing the
+                    bond. Deliverables stay encrypted until release.
                   </CardDescription>
                 </div>
               </div>
@@ -138,8 +199,8 @@ export function ClientStatusPage() {
           </CardHeader>
           <CardContent className="pt-5 space-y-4 text-sm">
             <div className="flex items-center justify-between rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-4">
-              <span className="text-[#535353]">Held in escrow (demo)</span>
-              <Money amountUsdCents={deal.amountUsdCents} className="text-lg font-semibold text-[#6D28D9]" />
+              <span className="text-[#535353]">Client payment held (demo)</span>
+              <Money amountUsdCents={fees.buyerTotalDueCents} className="text-lg font-semibold text-[#6D28D9]" />
             </div>
             <DemoActionButton
               variant="outline"
@@ -169,15 +230,23 @@ export function ClientStatusPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-5">
-            <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-4 space-y-1.5 text-sm">
-              <p className="font-medium text-[#111111]">Deliverable package (mock)</p>
-              <p className="font-mono-tabular text-xs text-[#6D28D9] break-all">
-                {deal.delivery?.url ?? 'https://demo.holdly.test/files/deliverable-handoff'}
-              </p>
-              <p className="text-xs text-[#535353]">
-                {deal.delivery?.note ?? 'Uploaded final files and source exports for 48-hour inspection.'}
-              </p>
-            </div>
+            {deal.delivery ? (
+              <EncryptedDeliveryCard
+                delivery={deal.delivery}
+                deliveryKeyCommitment={deal.deliveryKeyCommitment}
+                deliveryKeyState={deal.deliveryKeyState}
+              />
+            ) : (
+              <div className="rounded-[2px] bg-[#F5F5F5] border border-[#DCDCD8] p-4 space-y-1.5 text-sm">
+                <p className="font-medium text-[#111111]">Encrypted deliverable (mock)</p>
+                <p className="font-mono-tabular text-xs text-[#6D28D9] break-all">
+                  https://demo.holdly.test/files/deliverable-handoff
+                </p>
+                <p className="text-xs text-[#535353]">
+                  Uploaded final files and source exports for 48-hour inspection.
+                </p>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-start gap-4">
               <DemoActionButton
@@ -220,7 +289,11 @@ export function ClientStatusPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-4">
-            <FeeBreakdown grossUsdCents={deal.amountUsdCents} mode="buyer" />
+            <FeeBreakdown
+              grossUsdCents={deal.amountUsdCents}
+              mode="buyer"
+              buyerTotalLabel="Client total paid (demo)"
+            />
 
             <div className="border-t border-dashed border-[#DCDCD8] pt-4 space-y-1.5">
               <p className="text-xs font-medium text-[#111111]">Demo transaction hash — not on-chain.</p>
@@ -277,7 +350,11 @@ export function ClientStatusPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-4">
-            <FeeBreakdown grossUsdCents={deal.amountUsdCents} mode="buyer" />
+            <FeeBreakdown
+              grossUsdCents={deal.amountUsdCents}
+              mode="buyer"
+              buyerTotalLabel="Client total refunded (demo)"
+            />
             <Link to={`/deals/${deal.id}/receipt?preview=REFUNDED`} className={buttonClasses('outline', 'sm')}>
               View refund receipt
             </Link>
@@ -307,6 +384,18 @@ export function ClientStatusPage() {
             <span>Original deadline: {formatShortDate(deal.deliveryDeadlineIso)}</span>
           </CardContent>
         </Card>
+      ) : null}
+
+      {activeState !== 'DRAFT' && activeState !== 'AWAITING_PAYMENT' && activeState !== 'EXPIRED' ? (
+        <BondPanel
+          grossUsdCents={deal.amountUsdCents}
+          bondBps={deal.bondBps}
+          bondState={activeState === 'RELEASED' ? 'RETURNED' : deal.bondState}
+          bondInvoiceState={deal.bondInvoiceState}
+          bondFundingDeadlineIso={deal.bondFundingDeadlineIso}
+          deliveryKeyCommitment={deal.deliveryKeyCommitment}
+          deliveryKeyState={activeState === 'RELEASED' ? 'REVEALED' : deal.deliveryKeyState}
+        />
       ) : null}
 
       {/* Timeline */}

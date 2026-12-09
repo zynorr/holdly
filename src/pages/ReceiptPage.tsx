@@ -133,6 +133,19 @@ export function ReceiptPage() {
             <ReceiptRow label="Client total paid (demo)" strong>
               <Money amountUsdCents={fees.buyerTotalDueCents} className="font-semibold text-[#111111]" />
             </ReceiptRow>
+            {deal.bondBps > 0 ? (
+              <ReceiptRow
+                label={`Creator delivery bond (${(deal.bondBps / 100).toFixed(0)}%, funded separately)`}
+              >
+                <Money amountUsdCents={deal.bondAmountUsdCents} className="text-[#5B21B6]" />
+              </ReceiptRow>
+            ) : null}
+            {deal.bondBps > 0 ? (
+              <p className="text-xs text-[#535353] leading-relaxed pt-1">
+                The delivery bond is not part of the client total. It is returned to the creator on
+                approval and paid to the client if the delivery deadline is missed.
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-3 border-t border-dashed border-[#DCDCD8] pt-5">

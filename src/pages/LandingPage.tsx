@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Lock, ShieldCheck, Wallet } from 'lucide-react';
+import { BondPanel } from '../components/holdly/BondPanel';
 import { EscrowFlow3D } from '../components/holdly/EscrowFlow3D';
 import { EscrowReceiptSlip } from '../components/holdly/EscrowReceiptSlip';
 import { FeeBreakdown } from '../components/holdly/FeeBreakdown';
@@ -16,6 +17,7 @@ import {
   TOTAL_KEEP_RUSD_BPS,
 } from '../features/deals/constants';
 import { formatBpsPercent, calculateDealFees, formatUsdFromCents } from '../features/deals/money';
+import { DEAL_STATES } from '../features/deals/types';
 
 export function LandingPage() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -69,18 +71,27 @@ export function LandingPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-end">
             <div className="lg:col-span-7 space-y-5">
               <p className="text-xs font-mono-tabular uppercase tracking-[0.1em] text-[#C4B5FD]">
-                [Escrow links · $300–$1,000 projects]
+                [Bonded delivery vaults · $300–$1,000 projects]
               </p>
               <h1
                 className="font-condensed uppercase text-[#F5F5F5] tracking-[0.01em]"
-                style={{ fontSize: 'clamp(3.25rem, 7.6vw, 6.5rem)', lineHeight: 0.91 }}
+                style={{ fontSize: 'clamp(2.9rem, 6.6vw, 5.9rem)', lineHeight: 0.92 }}
               >
-                Held until <span className="text-[#C4B5FD]">delivered.</span>
+                <span className="block">
+                  Held until <span className="text-[#C4B5FD]">delivered.</span>
+                </span>
+                <span className="block">
+                  Bonded until it <span className="text-[#C4B5FD]">is.</span>
+                </span>
+                <span className="block">
+                  Encrypted until <span className="text-[#C4B5FD]">paid.</span>
+                </span>
               </h1>
-              <p className="text-base sm:text-[17px] text-[#D4D4D4] leading-relaxed max-w-[52ch]">
+              <p className="text-base sm:text-[17px] text-[#D4D4D4] leading-relaxed max-w-[54ch]">
                 Built for Kenyan designers, illustrators, video editors, and web creators working
-                with international clients on $300–$1,000 projects. Share one escrow link, hold
-                payment before work, and release funds on approval.
+                with international clients on $300–$1,000 projects. The client&rsquo;s payment is
+                held, the creator posts a performance bond, and the files stay encrypted until the
+                invoice settles.
               </p>
             </div>
 
@@ -137,15 +148,16 @@ export function LandingPage() {
           <div className="lg:col-span-5 space-y-6">
             <div className="space-y-3">
               <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#535353]">
-                [01] Escrow receipt preview
+                [01] Vault receipt preview
               </p>
               <h2 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111] text-balance">
-                Built for cross-border creative handoffs.
+                A delivery vault, not another invoice.
               </h2>
               <p className="text-sm sm:text-[15px] text-[#535353] leading-relaxed">
-                No vague invoices or awkward advance negotiations. A Holdly link records the exact
-                project fee upfront, documents deliverables, and releases the creator share on
-                client sign-off.
+                A Holdly link locks the client&rsquo;s payment before work starts and requires the
+                creator to post a separate performance bond. The deliverable is encrypted with the
+                invoice preimage, so the client can verify what they are buying before the key is
+                revealed.
               </p>
             </div>
 
@@ -280,63 +292,140 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Section 04: Escrow Rules + State Gallery Link */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
+      {/* Section 04: Inside the Vault — dual holds + key commitment */}
+      <section className="border-y border-[#DCDCD8] bg-[#F5F5F5]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 md:py-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+            <div className="lg:col-span-5 space-y-6">
+              <div className="space-y-3">
+                <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#535353]">
+                  [04] Inside the vault
+                </p>
+                <h2 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111] text-balance">
+                  Two holds. One key. Nothing released early.
+                </h2>
+                <p className="text-sm sm:text-[15px] text-[#535353] leading-relaxed">
+                  The client&rsquo;s payment and the creator&rsquo;s bond are separate Fiber hold
+                  invoices. Both are resolvable only at the escrow decision, and the delivery key is
+                  committed through the payment hash before any file is uploaded.
+                </p>
+              </div>
+
+              <dl className="border-t border-[#DCDCD8] divide-y divide-[#DCDCD8] text-sm">
+                <div className="py-3.5 flex items-start justify-between gap-4">
+                  <dt className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#535353]">
+                    [Client hold]
+                  </dt>
+                  <dd className="font-medium text-[#111111] text-right">
+                    Project fee + service fee, held before work
+                  </dd>
+                </div>
+                <div className="py-3.5 flex items-start justify-between gap-4">
+                  <dt className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#535353]">
+                    [Creator bond]
+                  </dt>
+                  <dd className="font-medium text-[#111111] text-right">
+                    10–20% performance bond, funded separately
+                  </dd>
+                </div>
+                <div className="py-3.5 flex items-start justify-between gap-4">
+                  <dt className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#535353]">
+                    [Encryption]
+                  </dt>
+                  <dd className="font-mono-tabular font-medium text-[#111111] text-right">
+                    AES-256-GCM · SHA-256 key commitment
+                  </dd>
+                </div>
+                <div className="py-3.5 flex items-start justify-between gap-4">
+                  <dt className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#535353]">
+                    [Missed deadline]
+                  </dt>
+                  <dd className="font-medium text-[#111111] text-right">
+                    Refund + seized bond paid to the client
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="lg:col-span-7">
+              <BondPanel
+                grossUsdCents={75_000}
+                bondBps={1_500}
+                bondState="AWAITING_FUNDING"
+                bondInvoiceState="OPEN"
+                bondFundingDeadlineIso="2026-12-10T08:20:00Z"
+                deliveryKeyCommitment="0xfb1810236a2db6f1e626d4d52fed7748da676728658d0c1f547317cf0380dbd3"
+                deliveryKeyState="PENDING"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 05: Vault Rules + State Gallery Link */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20">
         <div className="rounded-[2px] border border-[#111111] bg-white p-6 sm:p-8 lg:p-10 space-y-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#535353]">
-                [04] Escrow rules
+                [05] Vault rules
               </p>
               <div className="flex items-start gap-2">
                 <h2 className="font-condensed uppercase text-4xl sm:text-5xl text-[#111111] text-balance">
                   Built for both sides of the handoff
                 </h2>
                 <span className="font-mono-tabular text-xs font-semibold text-[#535353] mt-1">
-                  (03)
+                  (04)
                 </span>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <StateBadge state="AWAITING_BOND" />
               <StateBadge state="FUNDS_LOCKED" />
               <StateBadge state="DELIVERED" />
-              <StateBadge state="DISPUTED" />
               <StateBadge state="RELEASED" />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 border-y border-[#DCDCD8] divide-y md:divide-y-0 md:divide-x divide-[#DCDCD8]">
-            <div className="py-6 md:pr-6 space-y-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 border-y border-[#DCDCD8] divide-y md:divide-y-0 divide-[#DCDCD8] lg:divide-x">
+            <div className="py-6 lg:pr-6 space-y-2">
               <p className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#6D28D9]">
                 [01]
               </p>
-              <p className="text-base font-semibold text-[#111111]">
-                Hold before work starts
-              </p>
+              <p className="text-base font-semibold text-[#111111]">Hold before work starts</p>
               <p className="text-sm text-[#535353] leading-relaxed">
-                The client's payment is locked as a pending TLC in the Fiber payment channel before
-                the delivery clock starts, not held by Holdly.
+                The client&rsquo;s payment is locked as a pending TLC in the Fiber payment channel
+                before the delivery clock starts, not held by Holdly.
               </p>
             </div>
-            <div className="py-6 md:px-6 space-y-2">
+            <div className="py-6 md:px-0 lg:px-6 space-y-2">
               <p className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#6D28D9]">
                 [02]
               </p>
-              <p className="text-base font-semibold text-[#111111]">Fixed 48-hour client review</p>
+              <p className="text-base font-semibold text-[#111111]">Bond on the line</p>
               <p className="text-sm text-[#535353] leading-relaxed">
-                Clients get 48 hours to inspect files and approve release or open a dispute.
+                The creator funds a separate 10–20% hold invoice. It is not added to the client
+                total, and a missed delivery deadline pays it to the client.
               </p>
             </div>
-            <div className="py-6 md:pl-6 space-y-2">
+            <div className="py-6 lg:px-6 space-y-2">
               <p className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#6D28D9]">
                 [03]
               </p>
-              <p className="text-base font-semibold text-[#111111]">
-                Dispute and refund paths
-              </p>
+              <p className="text-base font-semibold text-[#111111]">Encrypted until paid</p>
               <p className="text-sm text-[#535353] leading-relaxed">
-                If the hold deadline passes without release, the hold is cancelled and the full
-                checkout amount is returned. Disputes pause release until resolved.
+                The deliverable is AES-256-GCM encrypted with the 32-byte invoice preimage. The key
+                is released only at settlement and checked against the payment hash.
+              </p>
+            </div>
+            <div className="py-6 lg:pl-6 space-y-2">
+              <p className="font-mono-tabular text-xs uppercase tracking-[0.06em] text-[#6D28D9]">
+                [04]
+              </p>
+              <p className="text-base font-semibold text-[#111111]">Review, dispute, refund</p>
+              <p className="text-sm text-[#535353] leading-relaxed">
+                Clients get 48 hours to approve or dispute. If the hold deadline passes without
+                release, the payment is cancelled and returned.
               </p>
             </div>
           </div>
@@ -353,7 +442,7 @@ export function LandingPage() {
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link to="/demo" className={buttonClasses('outline', 'md')}>
-                Inspect all 8 states
+                Inspect all {DEAL_STATES.length} states
               </Link>
             </div>
           </div>

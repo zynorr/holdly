@@ -1,7 +1,21 @@
 import type { DealState, FiberInvoiceState } from '../../features/deals/types';
 import { ALLOWED_TRANSITIONS, type AllowedTransition } from './stateMachine';
 
-export type ReconcileAction = 'NOOP' | 'FUNDS_LOCKED' | 'EXPIRED' | 'RELEASED' | 'REFUNDED' | 'ADMIN_ALERT';
+export type ReconcileAction =
+  | 'NOOP'
+  | 'AWAITING_BOND'
+  | 'FUNDS_LOCKED'
+  | 'EXPIRED'
+  | 'RELEASED'
+  | 'REFUNDED'
+  | 'ADMIN_ALERT';
+
+/**
+ * The worker action for the creator's bond invoice. `RETURN` cancels the bond
+ * hold so any funds go back to the creator; `SEIZE` settles it to the merchant
+ * node and then pays the buyer in a separate Fiber payment.
+ */
+export type BondAction = 'REQUEST_FUNDING' | 'RETURN' | 'SEIZE' | 'ALERT';
 
 export interface ReconcileInput {
   dealState: DealState;
@@ -11,11 +25,19 @@ export interface ReconcileInput {
   tlcExpiryAt: Date | null;
   requiredHoldAt: Date | null;
   now: Date;
+  // Vault fields are optional so unbonded deals keep the single-invoice model.
+  bondRequired?: boolean;
+  bondInvoiceState?: FiberInvoiceState | null;
+  bondFundingDeadlineAt?: Date | null;
+  bondTlcExpiryAt?: Date | null;
+  deliveryDeadlineAt?: Date | null;
+  deliveryExists?: boolean;
 }
 
 export interface ReconcileResult {
   action: ReconcileAction;
   nextState?: DealState;
+  bondAction?: BondAction;
 }
 
 const TERMINAL_STATES: readonly DealState[] = ['RELEASED', 'REFUNDED', 'EXPIRED'];
@@ -30,10 +52,61 @@ function allowedSystemTransition(from: DealState, to: DealState): AllowedTransit
   );
 }
 
+function bondIsFunded(input: ReconcileInput): boolean {
+  return input.bondInvoiceState === 'RECEIVED';
+}
+
+/**
+ * A missed deadline only counts when no delivery exists. A delivery submitted
+ * before the deadline moves the deal to DELIVERED, so this branch no longer
+ * applies to it.
+ */
+function deliveryDeadlineMissed(input: ReconcileInput): boolean {
+  return (
+    input.deliveryExists !== true &&
+    input.deliveryDeadlineAt !== null &&
+    input.deliveryDeadlineAt !== undefined &&
+    input.now >= input.deliveryDeadlineAt
+  );
+}
+
+function bondTlcExpired(input: ReconcileInput): boolean {
+  return (
+    bondIsFunded(input) &&
+    input.bondTlcExpiryAt !== null &&
+    input.bondTlcExpiryAt !== undefined &&
+    input.now >= input.bondTlcExpiryAt
+  );
+}
+
+function refundBondAction(input: ReconcileInput): BondAction | undefined {
+  if (input.bondRequired !== true) {
+    return undefined;
+  }
+  if (!bondIsFunded(input)) {
+    return 'ALERT';
+  }
+  return deliveryDeadlineMissed(input) ? 'SEIZE' : 'RETURN';
+}
+
+function releaseBondAction(input: ReconcileInput): BondAction | undefined {
+  if (input.bondRequired !== true) {
+    return undefined;
+  }
+  return bondIsFunded(input) ? 'RETURN' : 'ALERT';
+}
+
 export function decideReconcileAction(input: ReconcileInput): ReconcileResult {
   if (isTerminal(input.dealState)) {
     // Never downgrade a terminal state (docs §5.3).
     return { action: 'NOOP' };
+  }
+
+  // The bond hold must never settle before the payment decision. If it does,
+  // the escrow has produced money from the creator's bond without a release or
+  // refund, so stop and page an operator instead of guessing.
+  if (input.bondInvoiceState === 'PAID') {
+    return { action: 'ADMIN_ALERT', bondAction: 'ALERT' };
   }
 
   switch (input.invoiceState) {
@@ -44,17 +117,31 @@ export function decideReconcileAction(input: ReconcileInput): ReconcileResult {
           return { action: 'EXPIRED', nextState: 'EXPIRED' };
         }
       }
+      if (input.dealState === 'AWAITING_BOND') {
+        // The payment invoice was already received; an EXPIRED reading here is
+        // an inconsistent observation, not a clean payment-window expiry.
+        return { action: 'ADMIN_ALERT', bondAction: 'ALERT' };
+      }
       return { action: 'NOOP' };
     }
 
     case 'PAID': {
-      // Fiber says Paid: app must reach RELEASED. Auto-release is only modeled
-      // from DELIVERED (buyer-approved or review-window auto-release).
+      // Fiber says Paid: the app must reach RELEASED. Auto-release is only
+      // modeled from DELIVERED (buyer-approved or review-window auto-release).
       if (input.dealState === 'DELIVERED') {
         const rule = allowedSystemTransition('DELIVERED', 'RELEASED');
         if (rule) {
-          return { action: 'RELEASED', nextState: 'RELEASED' };
+          return {
+            action: 'RELEASED',
+            nextState: 'RELEASED',
+            bondAction: releaseBondAction(input),
+          };
         }
+      }
+      if (input.dealState === 'AWAITING_BOND') {
+        // Payment settled before the bond was funded: the delivery guarantee
+        // was never in place.
+        return { action: 'ADMIN_ALERT', bondAction: 'ALERT' };
       }
       return { action: 'NOOP' };
     }
@@ -64,6 +151,17 @@ export function decideReconcileAction(input: ReconcileInput): ReconcileResult {
       if (input.dealState === 'AWAITING_PAYMENT') {
         return { action: 'NOOP' };
       }
+      if (input.dealState === 'AWAITING_BOND') {
+        const refund = allowedSystemTransition('AWAITING_BOND', 'REFUNDED');
+        if (refund) {
+          return {
+            action: 'REFUNDED',
+            nextState: 'REFUNDED',
+            bondAction: 'RETURN',
+          };
+        }
+        return { action: 'NOOP' };
+      }
       // Only a held payment can be refunded. DRAFT has nothing at stake, and a
       // disputed deal requires an admin resolution rather than a worker refund.
       if (input.dealState !== 'FUNDS_LOCKED' && input.dealState !== 'DELIVERED') {
@@ -71,7 +169,11 @@ export function decideReconcileAction(input: ReconcileInput): ReconcileResult {
       }
       const refund = allowedSystemTransition(input.dealState, 'REFUNDED');
       if (refund) {
-        return { action: 'REFUNDED', nextState: 'REFUNDED' };
+        return {
+          action: 'REFUNDED',
+          nextState: 'REFUNDED',
+          bondAction: refundBondAction(input),
+        };
       }
       return { action: 'NOOP' };
     }
@@ -113,9 +215,58 @@ export function decideReconcileAction(input: ReconcileInput): ReconcileResult {
           return { action: 'NOOP' };
         }
 
+        if (input.bondRequired === true) {
+          const bondRule = allowedSystemTransition('AWAITING_PAYMENT', 'AWAITING_BOND');
+          if (bondRule) {
+            return {
+              action: 'AWAITING_BOND',
+              nextState: 'AWAITING_BOND',
+              bondAction: 'REQUEST_FUNDING',
+            };
+          }
+          return { action: 'NOOP' };
+        }
+
         const rule = allowedSystemTransition('AWAITING_PAYMENT', 'FUNDS_LOCKED');
         if (rule) {
           return { action: 'FUNDS_LOCKED', nextState: 'FUNDS_LOCKED' };
+        }
+        return { action: 'NOOP' };
+      }
+
+      if (input.dealState === 'AWAITING_BOND') {
+        if (bondTlcExpired(input)) {
+          // The creator's bond TLC expired before the payment decision. The
+          // bond is no longer enforceable, so an operator must reconcile it.
+          return { action: 'ADMIN_ALERT', bondAction: 'ALERT' };
+        }
+
+        if (bondIsFunded(input)) {
+          const rule = allowedSystemTransition('AWAITING_BOND', 'FUNDS_LOCKED');
+          if (rule) {
+            return { action: 'FUNDS_LOCKED', nextState: 'FUNDS_LOCKED' };
+          }
+          return { action: 'NOOP' };
+        }
+
+        // The bond invoice was cancelled or expired without a payment, or the
+        // funding window ran out. The buyer's hold is released.
+        const bondDead =
+          input.bondInvoiceState === 'CANCELLED' ||
+          input.bondInvoiceState === 'EXPIRED' ||
+          (input.bondFundingDeadlineAt !== null &&
+            input.bondFundingDeadlineAt !== undefined &&
+            input.now >= input.bondFundingDeadlineAt);
+
+        if (bondDead) {
+          const refund = allowedSystemTransition('AWAITING_BOND', 'REFUNDED');
+          if (refund) {
+            return {
+              action: 'REFUNDED',
+              nextState: 'REFUNDED',
+              bondAction: 'RETURN',
+            };
+          }
         }
         return { action: 'NOOP' };
       }
@@ -135,11 +286,37 @@ export function decideReconcileAction(input: ReconcileInput): ReconcileResult {
         return { action: 'ADMIN_ALERT' };
       }
 
+      // A required bond that is missing while funds are locked means the
+      // delivery guarantee silently disappeared.
+      if (input.bondRequired === true && !bondIsFunded(input)) {
+        return { action: 'ADMIN_ALERT', bondAction: 'ALERT' };
+      }
+      if (bondTlcExpired(input)) {
+        return { action: 'ADMIN_ALERT', bondAction: 'ALERT' };
+      }
+
+      // A creator who never delivers loses the bond at the delivery deadline;
+      // the buyer receives the payment refund plus the seized bond.
+      if (input.dealState === 'FUNDS_LOCKED' && deliveryDeadlineMissed(input)) {
+        const refund = allowedSystemTransition('FUNDS_LOCKED', 'REFUNDED');
+        if (refund) {
+          return {
+            action: 'REFUNDED',
+            nextState: 'REFUNDED',
+            bondAction: input.bondRequired === true ? 'SEIZE' : undefined,
+          };
+        }
+      }
+
       const holdDeadlineReached = input.holdDeadlineAt !== null && input.now >= input.holdDeadlineAt;
       if (holdDeadlineReached) {
         const refund = allowedSystemTransition(input.dealState, 'REFUNDED');
         if (refund) {
-          return { action: 'REFUNDED', nextState: 'REFUNDED' };
+          return {
+            action: 'REFUNDED',
+            nextState: 'REFUNDED',
+            bondAction: refundBondAction(input),
+          };
         }
         return { action: 'NOOP' };
       }

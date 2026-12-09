@@ -209,7 +209,7 @@ export function EscrowReceiptSlip() {
                 to="/demo"
                 className="inline-flex items-center gap-1 font-mono-tabular uppercase tracking-[0.04em] text-[#111111] font-semibold hover:text-[#6D28D9] hover:underline whitespace-nowrap shrink-0"
               >
-                <span>Explore 8 states</span>
+                <span>Explore 9 states</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>

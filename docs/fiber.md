@@ -3,6 +3,8 @@
 > **Status:** CKB lifecycle **passed** on 2026-12-03. RUSD leg **pending** — the buyer node has 0 RUSD. A 2026-11-05 faucet claim succeeded, but its 20 RUSD output is locked to a browser-wallet script, not the buyer node; the faucet's change output was later spent. Later claims fail verification on the faucet's input. The faucet also requires a connected browser wallet, so a claim cannot be sent directly to the buyer node headlessly.
 >
 > **Scope:** throwaway testnet spike. No app code, no real funds. The scripts live in `scripts/fiber-spike/`.
+>
+> **Vault note:** the spike proves the **single** hold-invoice lifecycle. The dual-hold bond flow and encrypted-delivery flow are implemented in `src/server/` and unit-tested, but they have **not** been run against live Fiber nodes. See [`docs/vault.md`](vault.md).
 
 ---
 
@@ -254,11 +256,15 @@ if tlc_expiry_at < required_hold_at:
 |---|---|
 | `Open`, before payment | `AWAITING_PAYMENT` |
 | `Open` → payment expiry | `EXPIRED` |
-| `Received` | `FUNDS_LOCKED` |
+| `Received`, bond required | `AWAITING_BOND` (payment held, bond not funded) |
+| `Received`, bond also `Received` | `FUNDS_LOCKED` |
 | `Paid` | `RELEASED` (only after settle success) |
 | `Cancelled` after receipt | `REFUNDED` |
 | `Expired` after receipt | `NOOP` in the current reconcile logic; unresolved, see the open question below |
 | TLC expired while invoice still `Received` | `ADMIN_ALERT` in the current reconcile logic; verify channel/payment evidence before a manual refund |
+| Bond `PAID` before the payment decision | `ADMIN_ALERT`; do not guess |
+| Required bond missing/expired while payment held | `ADMIN_ALERT` |
+| Delivery deadline missed, bond funded | `REFUNDED` + `SEIZE` (bond settles to merchant, then a separate payout to the buyer) |
 
 **Open question (not tested):** what `get_invoice` reports when a held TLC expires without an app call. The v0.10.1 source maps an expired `Open` invoice to `Expired`, but it does not apply that mapping to `Received`; the spike only waited for an unpaid invoice to expire. A multi-day wait for a held TLC to expire was not practical. The app must detect this from `list_channels` + `get_payment` and must not assume the invoice state flips automatically. Verify this before production; for the demo, always cancel before the TLC deadline so the path is not exercised.
 
@@ -274,6 +280,17 @@ if tlc_expiry_at < required_hold_at:
 | `inspectHoldInvoice` | Reads `get_invoice` plus `list_channels` and returns the matching pending TLC expiry. |
 
 `src/server/fiber/client.ts` exposes the typed RPC methods (`new_invoice`, `send_payment`, `get_payment`, `get_invoice`, `settle_invoice`, `cancel_invoice`, `list_channels`). `src/server/fiber/constants.ts` pins the final-delta bounds and `Fibt`. No route, worker, or Postgres write calls these modules yet.
+
+### 5.8 Vault extension (implemented, not run live)
+
+- A bonded deal uses **two** hold invoices with distinct payment hashes: the buyer's payment (`FiberInvoiceRole.PAYMENT`) and the creator's bond (`FiberInvoiceRole.BOND`).
+- The payment invoice's preimage is the delivery key `K`; `payment_hash = SHA256(K)` with `hash_algorithm: "sha256"`. The bond invoice is a separate ordinary hold whose preimage is not used for delivery encryption.
+- `src/server/deals/bondPolicy.ts` sets a 24-hour funding window, capped at `holdDeadlineAt − 1h`. `src/server/deals/stateMachine.ts` and `reconcile.ts` encode the dual-hold transitions and actions.
+- `src/server/delivery/encryptedDelivery.ts` implements AES-256-GCM with `ciphertext || tag`, a strict manifest, and key/ciphertext/plaintext commitment checks.
+- The bond seizure payout is **not atomic**: settle the bond to the merchant node, then send a separate Fiber payment to the buyer. Persist both legs and alert on partial failure.
+- A live run needs a creator-funded node (or wallet) in addition to the merchant and buyer nodes. The spike topology has only buyer + merchant.
+
+The canonical design and failure-mode table are in [`docs/vault.md`](vault.md).
 
 ---
 
@@ -451,4 +468,5 @@ For a 7-day hold, add `--final-expiry-delta 604800000` to `new_invoice` and use 
 
 - **CKB mechanics: pass.** Hold → `Received` → settle → `Paid`; cancel → `Cancelled` + refund; unpaid → `Expired`; 7-day hold works.
 - **RUSD: not yet proven.** Needs 20+ testnet RUSD in the buyer node. This is the only open spike item.
+- **Vault: not yet proven live.** The dual-hold bond flow and encrypted delivery are implemented and unit-tested, but no live run has funded both holds or completed a key-reveal round trip. Bond seizure payout is a separate, non-atomic Fiber payment.
 - **Product rule:** never rely on invoice expiry after `Received`. Set a 7-day hold, read the actual TLC expiry, and call `cancel_invoice` at the hold deadline.

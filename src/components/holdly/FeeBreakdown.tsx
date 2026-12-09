@@ -13,6 +13,8 @@ interface FeeBreakdownProps {
   mode?: 'full' | 'buyer' | 'creator';
   includeCashout?: boolean;
   showAllocationBar?: boolean;
+  /** Buyer-mode total label; settled/refunded screens should not say "due today". */
+  buyerTotalLabel?: string;
   className?: string;
 }
 
@@ -39,6 +41,7 @@ export function FeeBreakdown({
   mode = 'full',
   includeCashout = true,
   showAllocationBar = false,
+  buyerTotalLabel = 'Total due today',
   className,
 }: FeeBreakdownProps) {
   const fees = calculateDealFees(grossUsdCents);
@@ -53,7 +56,7 @@ export function FeeBreakdown({
           <Money amountUsdCents={fees.buyerFeeCents} className="text-[#111111]" />
         </LedgerLine>
         <div className="border-t border-dashed border-[#C8C8C4] pt-3">
-          <LedgerLine label="Total due today" strong>
+          <LedgerLine label={buyerTotalLabel} strong>
             <Money amountUsdCents={fees.buyerTotalDueCents} className="text-lg font-bold text-[#6D28D9]" />
           </LedgerLine>
         </div>
@@ -73,7 +76,7 @@ export function FeeBreakdown({
           </span>
         </LedgerLine>
         <div className="border-t border-dashed border-[#C8C8C4] pt-3 space-y-2.5">
-          <LedgerLine label="Released on approval (RUSD)" strong>
+          <LedgerLine label="Creator net on approval (RUSD)" strong>
             <Money
               amountUsdCents={fees.creatorNetAfterEscrowCents}
               amountRusdBaseUnits={fees.creatorNetAfterEscrowRusdBaseUnits}
