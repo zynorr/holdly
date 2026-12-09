@@ -9,6 +9,7 @@ import { Dialog } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { getDealByToken } from '../features/deals/mock-data';
 import { calculateDealFees, formatUsdFromCents } from '../features/deals/money';
+import { LiveCheckoutPage } from './LiveCheckoutPage';
 
 export function MockCheckoutPage() {
   const { token } = useParams();
@@ -17,7 +18,9 @@ export function MockCheckoutPage() {
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
 
   if (!deal) {
-    return (
+    return token ? (
+      <LiveCheckoutPage token={token} />
+    ) : (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-4">
         <h1 className="font-display text-4xl font-extrabold text-[#14100E]">Checkout link not found</h1>
         <Link to="/demo" className={buttonClasses('primary', 'md')}>
@@ -32,7 +35,7 @@ export function MockCheckoutPage() {
 
   const handleCheckoutSubmit = (event: FormEvent) => {
     event.preventDefault();
-    // TODO(integration): Replace mock checkout modal with real payment + Fiber hold invoice flow after Gate 0.
+    // Fixture-only checkout. API deals render LiveCheckoutPage with a real Fiber hold.
     setConfirmModalOpen(true);
   };
 
@@ -56,7 +59,7 @@ export function MockCheckoutPage() {
           Demo card — do not enter real card details
         </p>
         <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E]">
-          Mock client checkout
+          Checkout preview
         </h1>
         <p className="text-sm font-mono-tabular text-[#574E47]">
           {deal.title} · Paying {deal.creator.name} ({deal.creator.location})
@@ -141,7 +144,7 @@ export function MockCheckoutPage() {
                   demoHint="UI preview — no payment SDK, opens confirmation modal"
                 >
                   <Lock className="h-4 w-4" aria-hidden="true" />
-                  <span>Pay {formattedTotalDue} (demo)</span>
+                  <span>Simulate checkout · {formattedTotalDue}</span>
                 </DemoActionButton>
               </div>
             </form>

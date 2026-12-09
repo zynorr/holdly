@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, Plus, Search } from 'lucide-react';
@@ -14,6 +14,7 @@ import {
   MOCK_DEALS,
 } from '../features/deals/mock-data';
 import type { Deal, DealState } from '../features/deals/types';
+import { getCreatorDeals, type CreatorDealSummary } from '../lib/api';
 import { cn } from '../lib/utils';
 
 type FilterGroup = 'ALL' | 'ACTIVE' | 'CLOSED';
@@ -33,7 +34,7 @@ function getNextActionLabel(state: DealState): string {
     case 'DISPUTED':
       return 'View dispute';
     case 'RELEASED':
-      return 'Receipt & cash-out';
+      return 'Receipt & settlement';
     case 'REFUNDED':
     case 'EXPIRED':
       return 'View closed deal';
@@ -44,9 +45,27 @@ export function DashboardPage() {
   const [filter, setFilter] = useState<FilterGroup>('ALL');
   const [query, setQuery] = useState('');
   const [showEmptyPreview, setShowEmptyPreview] = useState(false);
+  const [liveDeals, setLiveDeals] = useState<CreatorDealSummary[]>([]);
+  const [liveState, setLiveState] = useState<'checking' | 'ready' | 'signed-out'>('checking');
   const prefersReducedMotion = useReducedMotion();
 
-  // TODO(integration): Fetch authenticated creator deals from PostgreSQL after Gate 0.
+  useEffect(() => {
+    let cancelled = false;
+    getCreatorDeals()
+      .then((deals) => {
+        if (cancelled) return;
+        setLiveDeals(deals);
+        setLiveState('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setLiveState('signed-out');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Fixture deals drive the summary; live API deals render separately above.
   const allDeals: readonly Deal[] = showEmptyPreview ? [] : MOCK_DEALS;
   const summary = useMemo(() => computeDashboardSummary(allDeals), [allDeals]);
 
@@ -76,7 +95,7 @@ export function DashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#DDD7CE] pb-6">
         <div className="space-y-1.5">
           <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
-            Creator workspace · Wanjiku Kamau (Nairobi) · UI preview
+            Creator workspace · local fixture data
           </p>
           <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E]">
             Escrow deals
@@ -88,7 +107,7 @@ export function DashboardPage() {
             onClick={() => setShowEmptyPreview((prev) => !prev)}
             className={buttonClasses('outline', 'sm')}
           >
-            {showEmptyPreview ? 'Show mock deals' : 'Preview empty state'}
+            {showEmptyPreview ? 'Show fixture deals' : 'Preview empty state'}
           </button>
           <Link to="/deals/new" className={buttonClasses('primary', 'md')}>
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -97,11 +116,57 @@ export function DashboardPage() {
         </div>
       </div>
 
+      {/* Live API deals */}
+      {liveState === 'ready' ? (
+        <Card className="overflow-hidden">
+          <div className="px-6 py-3.5 bg-[#1C1714] border-b-[1.5px] border-[#14100E] flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#FFC83D]">
+              Live testnet deals · {liveDeals.length}
+            </p>
+            <p className="text-xs font-mono-tabular text-[#D8CEC2]">API-backed · CKB testnet</p>
+          </div>
+          {liveDeals.length === 0 ? (
+            <div className="px-6 py-6 space-y-2">
+              <p className="text-sm font-medium text-[#14100E]">No live deals yet</p>
+              <p className="text-xs text-[#574E47]">
+                Create a deal while signed in to persist it to the testnet database.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#DDD7CE]">
+              {liveDeals.map((deal) => (
+                <Link
+                  key={deal.id}
+                  to={`/deals/${deal.publicId}`}
+                  className="px-4 sm:px-6 py-3.5 grid grid-cols-1 lg:grid-cols-12 gap-2 lg:gap-4 items-start lg:items-center hover:bg-[#F8F7F4] transition-colors"
+                >
+                  <div className="lg:col-span-6 min-w-0">
+                    <p className="text-[15px] font-semibold text-[#14100E] truncate">{deal.title}</p>
+                    <p className="text-xs text-[#574E47] font-mono-tabular truncate">
+                      {deal.publicId} · {deal.buyerName ?? 'Client'}
+                    </p>
+                  </div>
+                  <div className="lg:col-span-3">
+                    <StateBadge state={deal.status} />
+                  </div>
+                  <div className="lg:col-span-2 text-xs font-mono-tabular text-[#574E47]">
+                    {formatShortDate(deal.deadlineAt)}
+                  </div>
+                  <div className="lg:col-span-1 lg:text-right">
+                    <Money amountUsdCents={Number(deal.amountMinor)} className="text-sm font-semibold text-[#14100E]" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </Card>
+      ) : null}
+
       {/* Unified 3-cell Vault Summary Ledger */}
       <div className="holdly-card grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DDD7CE] overflow-hidden">
         <div className="p-6 space-y-1.5">
           <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
-            Held now
+            Held now · fixture data
           </p>
           <Money
             amountUsdCents={summary.heldNowUsdCents}
@@ -114,27 +179,27 @@ export function DashboardPage() {
 
         <div className="p-6 space-y-1.5">
           <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
-            Released
+            Released · fixture data
           </p>
           <Money
             amountUsdCents={summary.releasedUsdCents}
             className="text-3xl leading-tight font-bold text-[#146C43]"
           />
           <p className="text-[13px] text-[#574E47]">
-            {summary.releasedCount} {summary.releasedCount === 1 ? 'deal' : 'deals'} paid out in RUSD (net)
+            {summary.releasedCount} {summary.releasedCount === 1 ? 'deal' : 'deals'} shown as released in the preview
           </p>
         </div>
 
         <div className="p-6 space-y-1.5">
           <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
-            Awaiting payment
+            Awaiting payment · fixture data
           </p>
           <Money
             amountUsdCents={summary.awaitingPaymentUsdCents}
             className="text-3xl leading-tight font-bold text-[#B45309]"
           />
           <p className="text-[13px] text-[#574E47]">
-            {summary.awaitingCount} {summary.awaitingCount === 1 ? 'link' : 'links'} open for checkout
+            {summary.awaitingCount} {summary.awaitingCount === 1 ? 'link' : 'links'} shown open for checkout
           </p>
         </div>
       </div>
@@ -196,7 +261,7 @@ export function DashboardPage() {
       {allDeals.length === 0 ? (
         <EmptyState
           title="No deals yet"
-          description="Create your first escrow link to lock client payment before starting work. Amounts between $300 and $1,000 fit this demo best."
+          description="Create a deal to define the project scope, amount, deadline, and delivery terms."
           action={
             <Link to="/deals/new" className={buttonClasses('primary', 'md')}>
               <Plus className="h-4 w-4" aria-hidden="true" />

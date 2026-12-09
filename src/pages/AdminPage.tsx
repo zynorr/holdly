@@ -1,16 +1,50 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Lock, ShieldAlert } from 'lucide-react';
+import { ShieldAlert, Wrench } from 'lucide-react';
 import { Money } from '../components/holdly/Money';
 import { StateBadge } from '../components/holdly/StateBadge';
-import { Button } from '../components/ui/button';
+import { buttonClasses } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Input, Textarea } from '../components/ui/input';
 import { formatDateTimeUtc, MOCK_DEALS } from '../features/deals/mock-data';
 import type { Deal } from '../features/deals/types';
+import {
+  payBondToBuyerAsOperator,
+  refundDealAsOperator,
+  releaseDealAsOperator,
+  resolveDisputeAsOperator,
+  seizeBondAsOperator,
+} from '../lib/api';
 import { cn } from '../lib/utils';
 
 export function AdminPage() {
   const [selectedDeal, setSelectedDeal] = useState<Deal>(MOCK_DEALS[2] ?? MOCK_DEALS[0]!);
+  const [operatorToken, setOperatorToken] = useState('');
+  const [publicId, setPublicId] = useState('');
+  const [buyerInvoice, setBuyerInvoice] = useState('');
+  const [resolutionNote, setResolutionNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (label: string, action: () => Promise<{ status: string; bondStatus: string }>) => {
+    if (!operatorToken.trim() || !publicId.trim()) {
+      setError('Enter the operator token and a deal public ID.');
+      return;
+    }
+    if (!window.confirm(`${label} for ${publicId}? This changes testnet vault state.`)) return;
+    setBusy(true);
+    setError(null);
+    setOutcome(null);
+    try {
+      const vault = await action();
+      setOutcome(`${label} complete · deal ${vault.status} · bond ${vault.bondStatus}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `${label} failed.`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-6">
@@ -21,8 +55,8 @@ export function AdminPage() {
       >
         <ShieldAlert className="h-4 w-4 text-[#B45309] shrink-0 mt-0.5" aria-hidden="true" />
         <p>
-          <strong>Admin preview only:</strong> Static inspection table showing mock Fiber hold-invoice
-          states, held-TLC expiries, and audit entries. No Fiber RPC or database is connected.
+          <strong>Testnet operator console:</strong> the actions below call the live API with the operator
+          token from your environment. The table further down remains a static fixture inspector.
         </p>
       </div>
 
@@ -32,30 +66,156 @@ export function AdminPage() {
             System inspection · Static fixture table
           </p>
           <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E]">
-            Admin &amp; hold-invoice inspector
+            Operator console &amp; fixture inspector
           </h1>
           <p className="text-sm text-[#574E47] mt-1">
-            Inspect simulated deal states alongside mock Fiber invoice states before Gate 0 wiring.
+            The table below is a static fixture inspector. Use the operator console above for live
+            testnet actions.
           </p>
         </div>
 
         <div className="flex flex-col items-start sm:items-end gap-1 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="md"
-            disabled
-            title="Enabled after Gate 0."
-            aria-describedby="reconcile-gate-note"
-          >
-            <Lock className="h-4 w-4" aria-hidden="true" />
-            <span>Reconcile</span>
-          </Button>
-          <span id="reconcile-gate-note" className="text-xs font-mono-tabular text-[#574E47]">
-            Enabled after Gate 0.
+          <span className="text-xs font-mono-tabular text-[#574E47]">
+            Reconciliation runs in the worker process.
           </span>
         </div>
       </div>
+      <Card>
+        <CardHeader className="border-b border-dashed border-[#DDD7CE]">
+          <div className="flex items-center gap-2">
+            <Wrench className="h-5 w-5 text-[#B33F16]" aria-hidden="true" />
+            <CardTitle>Operator actions</CardTitle>
+          </div>
+          <CardDescription>
+            Refund, release, seize, pay a seized bond, or resolve a dispute. The token stays in this tab
+            and is never stored by the app.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="pt-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label htmlFor="operator-token" className="block text-sm font-medium text-[#14100E]">
+                Operator token
+              </label>
+              <Input
+                id="operator-token"
+                type="password"
+                value={operatorToken}
+                onChange={(event) => setOperatorToken(event.target.value)}
+                autoComplete="off"
+                placeholder="x-holdly-operator-token"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="operator-deal" className="block text-sm font-medium text-[#14100E]">
+                Deal public ID
+              </label>
+              <Input
+                id="operator-deal"
+                value={publicId}
+                onChange={(event) => setPublicId(event.target.value.toUpperCase())}
+                placeholder="e.g. CKB1DOLLAR01"
+                className="font-mono-tabular"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={buttonClasses('outline', 'sm')}
+              disabled={busy}
+              onClick={() => void run('Release', () => releaseDealAsOperator(publicId.trim(), operatorToken.trim()))}
+            >
+              Release payment
+            </button>
+            <button
+              type="button"
+              className={buttonClasses('outline', 'sm')}
+              disabled={busy}
+              onClick={() => void run('Refund', () => refundDealAsOperator(publicId.trim(), operatorToken.trim()))}
+            >
+              Refund buyer
+            </button>
+            <button
+              type="button"
+              className={buttonClasses('outline', 'sm')}
+              disabled={busy}
+              onClick={() => void run('Seize bond', () => seizeBondAsOperator(publicId.trim(), operatorToken.trim()))}
+            >
+              Seize bond
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="operator-invoice" className="block text-sm font-medium text-[#14100E]">
+              Buyer payout invoice (seized bond)
+            </label>
+            <Textarea
+              id="operator-invoice"
+              value={buyerInvoice}
+              onChange={(event) => setBuyerInvoice(event.target.value)}
+              rows={2}
+              placeholder="Fiber invoice for the buyer's payout"
+              className="font-mono-tabular text-xs"
+            />
+            <button
+              type="button"
+              className={buttonClasses('outline', 'sm')}
+              disabled={busy || !buyerInvoice.trim()}
+              onClick={() =>
+                void run('Bond payout', () =>
+                  payBondToBuyerAsOperator(publicId.trim(), buyerInvoice.trim(), operatorToken.trim()),
+                )
+              }
+            >
+              Pay seized bond to buyer
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="operator-note" className="block text-sm font-medium text-[#14100E]">
+              Dispute resolution note
+            </label>
+            <Input
+              id="operator-note"
+              value={resolutionNote}
+              onChange={(event) => setResolutionNote(event.target.value)}
+              placeholder="Optional note recorded with the resolution"
+            />
+            <div className="flex flex-wrap gap-2 pt-1">
+              {(['release', 'refund'] as const).map((resolution) => (
+                <button
+                  key={resolution}
+                  type="button"
+                  className={buttonClasses('outline', 'sm')}
+                  disabled={busy}
+                  onClick={() =>
+                    void run(`Resolve dispute (${resolution})`, () =>
+                      resolveDisputeAsOperator(publicId.trim(), resolution, resolutionNote, operatorToken.trim()),
+                    )
+                  }
+                >
+                  Resolve dispute → {resolution}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {outcome ? (
+            <p role="status" className="rounded-xl border border-[#146C43]/30 bg-[#E7F6EE] px-3 py-2 text-xs text-[#146C43]">
+              {outcome}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2] px-3 py-2 text-xs text-[#B42318]">
+              {error}
+            </p>
+          ) : null}
+        </CardContent>
+      </Card>
+
+
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card className="lg:col-span-8 overflow-hidden">

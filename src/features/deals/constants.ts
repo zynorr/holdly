@@ -3,14 +3,15 @@ export const HOLDLY_TAGLINE = 'Held until delivered. Bonded until it is. Encrypt
 export const HOLDLY_DESCRIPTOR = 'Bonded delivery vaults for cross-border creative work.';
 
 export const TESTNET_DISCLAIMER =
-  'Holdly is a UI demo with mock deals; no real money moves. Fiber hold invoices are proven on CKB testnet; the dual-hold bond flow and encrypted delivery are implemented in the service layer but not yet run end-to-end. The RUSD leg is pending. Card, KYC, M-Pesa, and dispute flows are simulated. Demand is unvalidated.';
+  'Testnet preview only. Local deal previews plus API-backed drafts, creator sessions, buyer capability links, vault state, encrypted delivery, buyer approval, and disputes. Card checkout, fiat or mobile-money payout, and mainnet settlement are not connected. No real-money transaction is executed.';
+export const TESTNET_DISCLAIMER_SHORT = 'Testnet preview only · No mainnet or real-money transactions.';
 
 /**
  * Demo conversion rate: 1 RUSD = 1 USD.
  * This is a fixed UI preview assumption; do not build an FX engine before Gate 0.
  */
 export const DEMO_RUSD_PER_USD = 1 as const;
-export const DEMO_CONVERSION_LABEL = '1 RUSD = 1 USD (demo conversion)';
+export const DEMO_CONVERSION_LABEL = 'USD fee model · CKB testnet settlement';
 
 /**
  * Testnet RUSD is an 8-decimal UDT (docs/fiber.md §6):
@@ -25,9 +26,18 @@ export const RUSD_BASE_UNITS_PER_RUSD = 10n ** BigInt(RUSD_DECIMALS);
  */
 export const RUSD_BASE_UNITS_PER_CENT = RUSD_BASE_UNITS_PER_RUSD / 100n;
 
+/**
+ * CKB native amounts are expressed in shannons (1 CKB = 100,000,000 shannons).
+ * The live demo uses a fixed $0.01 -> 1,000,000 shannons display conversion;
+ * this is demo semantics, not a market exchange-rate feed.
+ */
+export const CKB_DECIMALS = 8;
+export const CKB_SHANNONS_PER_CKB = 10n ** BigInt(CKB_DECIMALS);
+export const CKB_SHANNONS_PER_USD_CENT = 1_000_000n;
+
 export const BUYER_FEE_BPS = 450; // 4.5%
 export const CREATOR_ESCROW_FEE_BPS = 300; // 3.0%
-export const CREATOR_CASHOUT_FEE_BPS = 200; // 2.0%
+export const CREATOR_CASHOUT_FEE_BPS = 200; // 2.0% — post-hackathon model only
 export const TOTAL_KEEP_RUSD_BPS = BUYER_FEE_BPS + CREATOR_ESCROW_FEE_BPS; // 750 (7.5%)
 export const TOTAL_CASHOUT_BPS = TOTAL_KEEP_RUSD_BPS + CREATOR_CASHOUT_FEE_BPS; // 950 (9.5%)
 

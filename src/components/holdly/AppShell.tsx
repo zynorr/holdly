@@ -6,7 +6,6 @@ import {
   DEMO_CONVERSION_LABEL,
   HOLDLY_DESCRIPTOR,
   HOLDLY_TAGLINE,
-  TESTNET_DISCLAIMER,
 } from '../../features/deals/constants';
 import { cn } from '../../lib/utils';
 import { buttonClasses } from '../ui/button';
@@ -18,10 +17,8 @@ interface AppShellProps {
 }
 
 const NAV_LINKS = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/demo', label: 'Demo states' },
-  { to: '/admin', label: 'Admin' },
-  { to: '/login', label: 'Sign in' },
+  { to: '/dashboard', label: 'Workspace' },
+  { to: '/deals/new', label: 'Create deal' },
 ] as const;
 
 export function AppShell({ children }: AppShellProps) {
@@ -117,7 +114,7 @@ export function AppShell({ children }: AppShellProps) {
                     key={item.to}
                     to={item.to}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="block py-2.5 px-3.5 rounded-xl text-sm font-medium text-[#14100E] hover:bg-[#EFECE6] transition-colors duration-150"
+                    className="block py-2.5 px-3.5 rounded-xl text-sm font-medium text-[#14100E] hover:bg-[#EFECE6] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
                   >
                     {item.label}
                   </Link>
@@ -152,15 +149,15 @@ export function AppShell({ children }: AppShellProps) {
           {/* Upper Conversion Callout */}
           <div className="px-6 sm:px-10 py-14 sm:py-16 relative text-center">
             <p className="text-xs font-mono-tabular uppercase tracking-[0.12em] text-[#574E47]">
-              Ready to protect your project · UI preview
+              Testnet creator workspace
             </p>
             <h2 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E] mt-3 max-w-xl mx-auto leading-[1.05] text-balance">
-              Make escrow work for your creative studio
+              Create a scoped, protected handoff
             </h2>
 
             <div className="mt-7 flex justify-center">
               <Link to="/deals/new" className={buttonClasses('primary', 'lg', 'gap-3 pr-2.5')}>
-                <span>Create a demo deal</span>
+                <span>Create a deal</span>
                 <span className="h-7 w-7 rounded-full bg-[#14100E] text-[#FFC83D] inline-flex items-center justify-center transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0.5">
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -173,7 +170,7 @@ export function AppShell({ children }: AppShellProps) {
               aria-hidden="true"
             >
               <span className="text-xs font-medium italic text-[#14100E] -rotate-6 max-w-[140px] leading-snug">
-                Start your demo escrow link today
+                Start with a scoped deal
               </span>
               <svg width="46" height="36" viewBox="0 0 46 36" fill="none" className="text-[#14100E] ml-2">
                 <path
@@ -200,8 +197,8 @@ export function AppShell({ children }: AppShellProps) {
                 </Link>
                 <p className="text-sm font-semibold text-[#14100E]">{HOLDLY_TAGLINE}</p>
                 <p className="text-sm text-[#574E47] max-w-sm leading-relaxed">
-                  {HOLDLY_DESCRIPTOR} Built for Kenyan creators selling $300–$1,000 projects to
-                  clients worldwide.
+                  {HOLDLY_DESCRIPTOR} Create a scoped deal, share the terms, and submit an encrypted
+                  deliverable after the payment hold and delivery bond are funded.
                 </p>
               </div>
 
@@ -236,7 +233,7 @@ export function AppShell({ children }: AppShellProps) {
 
                 <div className="space-y-2.5">
                   <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47] font-semibold">
-                    Client &amp; Payouts
+                    Client access
                   </p>
                   <ul className="space-y-2 text-[#14100E]">
                     <li>
@@ -246,7 +243,7 @@ export function AppShell({ children }: AppShellProps) {
                     </li>
                     <li>
                       <Link to="/d/tok-fjord-await/pay" className="hover:underline underline-offset-4">
-                        Demo checkout
+                        Checkout preview
                       </Link>
                     </li>
                     <li>
@@ -254,17 +251,12 @@ export function AppShell({ children }: AppShellProps) {
                         Sample receipt
                       </Link>
                     </li>
-                    <li>
-                      <Link to="/deals/deal-northstar/cashout" className="hover:underline underline-offset-4">
-                        M-Pesa cash-out
-                      </Link>
-                    </li>
                   </ul>
                 </div>
 
                 <div className="space-y-2.5">
                   <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47] font-semibold">
-                    Preview Tools
+                    Inspection tools
                   </p>
                   <ul className="space-y-2 text-[#14100E]">
                     <li>
@@ -291,7 +283,7 @@ export function AppShell({ children }: AppShellProps) {
             </div>
 
             <div className="border-t border-[#14100E]/15 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#574E47]">
-              <p>{TESTNET_DISCLAIMER}</p>
+              <p>Testnet preview · No card checkout, payouts, or real-money transactions.</p>
               <p className="font-mono-tabular font-semibold whitespace-nowrap shrink-0 text-[#14100E]">
                 {DEMO_CONVERSION_LABEL}
               </p>

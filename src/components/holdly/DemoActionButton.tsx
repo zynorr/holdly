@@ -8,7 +8,7 @@ interface DemoActionButtonProps extends ButtonProps {
 }
 
 export function DemoActionButton({
-  demoHint = 'Demo only — no backend call',
+  demoHint = 'Preview only — no backend call',
   wrapperClassName,
   className,
   children,

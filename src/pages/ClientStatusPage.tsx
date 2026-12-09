@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -20,19 +21,263 @@ import { PreviewStateSwitcher } from '../components/holdly/PreviewStateSwitcher'
 import { StateBadge } from '../components/holdly/StateBadge';
 import { buttonClasses } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { BuyerDeliveryCard } from '../components/holdly/BuyerDeliveryCard';
+import { Textarea } from '../components/ui/input';
 import { formatShortDate, getDealByToken, isDealState } from '../features/deals/mock-data';
 import { calculateDealFees } from '../features/deals/money';
 import type { DealState } from '../features/deals/types';
+import {
+  approveDeal,
+  captureBuyerTokenFromHash,
+  getPublicDeal,
+  getVault,
+  openDealDispute,
+  type ApiDeal,
+  type VaultProjection,
+} from '../lib/api';
+
+function LiveClientStatus({
+  publicId,
+  apiDeal,
+  vault,
+  onRefresh,
+}: {
+  publicId: string;
+  apiDeal: ApiDeal;
+  vault: VaultProjection;
+  onRefresh: () => Promise<void>;
+}) {
+  const state = vault.status;
+  const manifest = vault.delivery?.manifest;
+  const paymentHash = vault.paymentInvoice?.paymentHash;
+  const title = apiDeal.title;
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeReason, setDisputeReason] = useState('');
+
+  const runAction = async (action: () => Promise<unknown>) => {
+    setActionBusy(true);
+    setActionError(null);
+    try {
+      await action();
+      await onRefresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The action could not be completed.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleApprove = () => {
+    if (!window.confirm('Release the held payment to the creator? This reveals the delivery key.')) return;
+    void runAction(() => approveDeal(publicId));
+  };
+
+  const handleDispute = () => {
+    if (disputeReason.trim().length < 10) {
+      setActionError('Describe the issue in at least 10 characters.');
+      return;
+    }
+    void runAction(() => openDealDispute(publicId, disputeReason));
+  };
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to={`/d/${publicId}`} className="inline-flex items-center gap-1.5 text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47] hover:text-[#14100E]">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Back to deal request</span>
+        </Link>
+        <span className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#B33F16]">API deal status</span>
+      </div>
+      <div className="space-y-1.5 border-b border-[#CBC3B7] pb-6">
+        <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#B33F16]">Escrow status · {apiDeal.buyerName}</p>
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E]">{title}</h1>
+        <p className="text-sm text-[#574E47]">Live API state from the vault; approve and dispute actions run from this page and settle server-side.</p>
+      </div>
+      <CustodyStepper state={state} />
+      <div className="rounded-xl bg-[#EAF2FF] border border-[#2563EB]/30 px-4 py-2.5 text-xs font-mono-tabular text-[#1D4ED8] flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">Live API deal · {state}</span>
+        <span>No fixture preview actions</span>
+      </div>
+      {state === 'RELEASED' && manifest && paymentHash ? (
+        <Card className="border-[#146C43]">
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#E7F6EE]/70 rounded-t-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 className="h-5 w-5 text-[#146C43] mt-0.5 shrink-0" aria-hidden="true" />
+                <div>
+                  <CardTitle>Payment released — delivery key available</CardTitle>
+                  <CardDescription>The file can now be verified and decrypted locally.</CardDescription>
+                </div>
+              </div>
+              <StateBadge state="RELEASED" />
+            </div>
+          </CardHeader>
+          <CardContent className="pt-5">
+            {vault.delivery?.ciphertextStored ? (
+              <BuyerDeliveryCard publicId={publicId} manifest={manifest} paymentHash={paymentHash} />
+            ) : (
+              <p className="text-sm text-[#574E47]">The delivery metadata is present, but the encrypted artifact is not stored yet.</p>
+            )}
+          </CardContent>
+        </Card>
+      ) : state === 'DELIVERED' ? (
+        <Card>
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#FFF4CC]/60 rounded-t-2xl">
+            <div className="flex items-start gap-3">
+              <PackageCheck className="h-5 w-5 text-[#9A5B00] mt-0.5 shrink-0" aria-hidden="true" />
+              <div>
+                <CardTitle>Delivery submitted — awaiting approval</CardTitle>
+                <CardDescription>The decryption key remains withheld until the payment is released.</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-5 space-y-4">
+            {manifest ? (
+              <div className="rounded-xl border border-[#DDD7CE] bg-[#F8F7F4] p-3 text-xs font-mono-tabular text-[#574E47]">
+                {manifest.fileName} · {manifest.mimeType} · {manifest.sizeBytes} bytes · AES-256-GCM
+              </div>
+            ) : null}
+            <p className="text-sm text-[#574E47] leading-relaxed">
+              Approving releases the held payment and reveals the delivery key. Open a dispute instead if
+              the deliverable does not match the agreed scope; funds stay locked during review.
+            </p>
+
+            {actionError ? (
+              <p role="alert" className="text-xs text-[#B42318]">
+                {actionError}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-start gap-3">
+              <button
+                type="button"
+                className={buttonClasses('primary', 'md')}
+                onClick={handleApprove}
+                disabled={actionBusy}
+              >
+                {actionBusy ? 'Submitting…' : 'Approve & release'}
+              </button>
+              <button
+                type="button"
+                className={buttonClasses('outline', 'md')}
+                onClick={() => setDisputeOpen((open) => !open)}
+                disabled={actionBusy}
+              >
+                {disputeOpen ? 'Cancel dispute' : 'Open dispute'}
+              </button>
+            </div>
+
+            {disputeOpen ? (
+              <div className="space-y-2 rounded-xl border border-[#DC2626]/30 bg-[#FEF2F2]/50 p-3">
+                <label htmlFor="dispute-reason" className="block text-xs font-medium text-[#14100E]">
+                  What is wrong with the delivery?
+                </label>
+                <Textarea
+                  id="dispute-reason"
+                  value={disputeReason}
+                  onChange={(event) => setDisputeReason(event.target.value)}
+                  rows={3}
+                  placeholder="Describe the missing or incorrect work (at least 10 characters)."
+                />
+                <button
+                  type="button"
+                  className={buttonClasses('outline', 'sm')}
+                  onClick={handleDispute}
+                  disabled={actionBusy}
+                >
+                  {actionBusy ? 'Opening dispute…' : 'Confirm dispute'}
+                </button>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : state === 'DISPUTED' ? (
+        <Card className="border-[#DC2626]">
+          <CardHeader className="border-b border-dashed border-[#DDD7CE] bg-[#FEE2E2]/65 rounded-t-2xl">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-[#DC2626] mt-0.5 shrink-0" aria-hidden="true" />
+              <div>
+                <CardTitle>Dispute under review</CardTitle>
+                <CardDescription>
+                  {vault.dispute?.reason ?? 'The buyer opened a dispute. Funds stay locked until an operator resolves it.'}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-5 text-sm text-[#574E47]">
+            An operator must resolve the dispute to release or refund. Buyers and creators cannot move the
+            funds while review is active.
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader><CardTitle>Deal status: {state}</CardTitle></CardHeader>
+          <CardContent className="pt-0 text-sm text-[#574E47]">The deliverable is not available for download in this state.</CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
 
 export function ClientStatusPage() {
   const { token } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const deal = getDealByToken(token);
+  const [apiDeal, setApiDeal] = useState<ApiDeal | null>(null);
+  const [apiVault, setApiVault] = useState<VaultProjection | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token || deal) return;
+    captureBuyerTokenFromHash(token);
+    let cancelled = false;
+    Promise.all([getPublicDeal(token), getVault(token)])
+      .then(([nextDeal, nextVault]) => {
+        if (cancelled) return;
+        setApiDeal(nextDeal);
+        setApiVault(nextVault);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setApiError(error instanceof Error ? error.message : 'Unable to load this live deal.');
+      });
+    return () => { cancelled = true; };
+  }, [deal, token]);
+
+  useEffect(() => {
+    if (!token || deal) return;
+    const interval = window.setInterval(() => {
+      void Promise.all([getPublicDeal(token), getVault(token)])
+        .then(([nextDeal, nextVault]) => {
+          setApiDeal(nextDeal);
+          setApiVault(nextVault);
+        })
+        .catch(() => undefined);
+    }, 8_000);
+    return () => window.clearInterval(interval);
+  }, [deal, token]);
+
+  if (!deal && apiDeal && apiVault && token) {
+    return (
+      <LiveClientStatus
+        publicId={token}
+        apiDeal={apiDeal}
+        vault={apiVault}
+        onRefresh={async () => {
+          const [nextDeal, nextVault] = await Promise.all([getPublicDeal(token), getVault(token)]);
+          setApiDeal(nextDeal);
+          setApiVault(nextVault);
+        }}
+      />
+    );
+  }
 
   if (!deal) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-4">
         <h1 className="font-display text-4xl font-extrabold text-[#14100E]">Deal status not found</h1>
+        {apiError ? <p className="text-sm text-[#574E47]">{apiError}</p> : null}
         <Link to="/demo" className={buttonClasses('primary', 'md')}>
           Open demo state gallery
         </Link>
@@ -82,7 +327,7 @@ export function ClientStatusPage() {
         className="rounded-xl bg-[#FEF3C7] border border-[#D97706] px-4 py-2.5 text-xs font-mono-tabular text-[#92400E] flex flex-wrap items-center justify-between gap-2"
       >
         <span className="font-medium">Preview state — not a real deal ({activeState})</span>
-        <span>UI preview — no payment was created</span>
+        <span>Fixture preview — no payment was created</span>
       </div>
 
       <CustodyStepper state={activeState} />
@@ -108,11 +353,11 @@ export function ClientStatusPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-5 space-y-4">
-            <p className="text-sm text-[#574E47]">
-              Funds are not held yet. Proceed to mock checkout to preview how payment locking works.
+              <p className="text-sm text-[#574E47]">
+              Funds are not held in this fixture. Open the checkout preview to inspect the modeled payment-locking step.
             </p>
             <Link to={`/d/${deal.token}/pay`} className={buttonClasses('primary', 'md')}>
-              Go to mock checkout
+              Open checkout preview
             </Link>
           </CardContent>
         </Card>
@@ -257,7 +502,7 @@ export function ClientStatusPage() {
                   <CardDescription>
                     Approved by {deal.buyer.name}. {deal.creator.name} received{' '}
                     <Money amountUsdCents={fees.creatorNetAfterEscrowCents} className="inline font-medium" />{' '}
-                    in RUSD (demo).
+                    in the settlement asset (demo).
                   </CardDescription>
                 </div>
               </div>

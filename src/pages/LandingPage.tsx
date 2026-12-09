@@ -14,7 +14,13 @@ import { BondPanel } from '../components/holdly/BondPanel';
 import { FeeBreakdown } from '../components/holdly/FeeBreakdown';
 import { StateBadge } from '../components/holdly/StateBadge';
 import { buttonClasses } from '../components/ui/button';
-import { HOLDLY_DESCRIPTOR, TESTNET_DISCLAIMER } from '../features/deals/constants';
+import { HOLDLY_DESCRIPTOR } from '../features/deals/constants';
+import goldCloverBadge from '../assets/images/gold_clover_badge_1796475735074.jpg';
+import obsidianCoinsVault from '../assets/images/obsidian_coins_vault_1796475734771.jpg';
+import copperPrismReview from '../assets/images/copper_prism_review_1796475735209.jpg';
+import clientStudioDesk from '../assets/images/client_studio_desk_1796474125119.jpg';
+import creatorNairobiStudio from '../assets/images/creator_nairobi_studio_1796474125073.jpg';
+import goldSettlementDial from '../assets/images/gold_settlement_dial_1796475736557.jpg';
 
 interface PolaroidCard {
   id: string;
@@ -28,7 +34,7 @@ interface PolaroidCard {
 const HERO_POLAROIDS: readonly PolaroidCard[] = [
   {
     id: 'built-creators',
-    image: '/src/assets/images/gold_clover_badge_1796475735074.jpg',
+    image: goldCloverBadge,
     caption: 'Built for Creators',
     tiltClass: '-rotate-6',
     posClass: 'lg:top-8 lg:left-10',
@@ -36,7 +42,7 @@ const HERO_POLAROIDS: readonly PolaroidCard[] = [
   },
   {
     id: 'funds-locked',
-    image: '/src/assets/images/obsidian_coins_vault_1796475734771.jpg',
+    image: obsidianCoinsVault,
     caption: 'Funds Locked',
     tiltClass: '-rotate-3',
     posClass: 'lg:bottom-10 lg:left-12',
@@ -44,7 +50,7 @@ const HERO_POLAROIDS: readonly PolaroidCard[] = [
   },
   {
     id: 'review-48h',
-    image: '/src/assets/images/copper_prism_review_1796475735209.jpg',
+    image: copperPrismReview,
     caption: '48h Review',
     tiltClass: 'rotate-6',
     posClass: 'lg:top-10 lg:right-10',
@@ -53,7 +59,7 @@ const HERO_POLAROIDS: readonly PolaroidCard[] = [
   {
     id: 'settlement',
     image: '/src/assets/images/gold_settlement_dial_1796475736557.jpg',
-    caption: 'RUSD or M-Pesa',
+    caption: 'Escrow release',
     tiltClass: 'rotate-3',
     posClass: 'lg:bottom-10 lg:right-12',
     fallbackBg: 'from-[#592616] to-[#FFC83D]',
@@ -100,7 +106,7 @@ export function LandingPage() {
           {/* Centered Typographic Focal Column */}
           <div className="relative z-20 max-w-xl mx-auto text-center space-y-5">
             <p className="text-xs font-mono-tabular uppercase tracking-[0.12em] text-[#574E47] font-semibold">
-              Escrow in · RUSD or M-Pesa out · $300–$1,000 projects
+              Testnet creator workspace · scoped deals · encrypted delivery
             </p>
 
             <h1 className="font-display text-4xl sm:text-6xl lg:text-[68px] font-extrabold text-[#14100E] tracking-[-0.035em] leading-[1.01] text-balance">
@@ -108,13 +114,13 @@ export function LandingPage() {
             </h1>
 
             <p className="text-base sm:text-[17px] text-[#574E47] leading-relaxed max-w-[46ch] mx-auto">
-              {HOLDLY_DESCRIPTOR} Built for Kenyan designers, illustrators, video editors, and web
-              creators selling to clients worldwide.
+              {HOLDLY_DESCRIPTOR} Define the work, share the terms, and submit an encrypted file after
+              the payment hold and delivery bond are funded.
             </p>
 
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3.5">
               <Link to="/deals/new" className={buttonClasses('primary', 'lg', 'gap-3 pr-2.5')}>
-                <span>Create a demo deal</span>
+                <span>Create a deal</span>
                 <span className="h-7 w-7 rounded-full bg-[#14100E] text-[#FFC83D] inline-flex items-center justify-center transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-0.5">
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </span>
@@ -126,7 +132,7 @@ export function LandingPage() {
             </div>
 
             <p className="text-xs font-mono-tabular text-[#574E47]">
-              UI preview — no payment was created
+              Create a local preview or connect the testnet creator API for a persisted draft.
             </p>
           </div>
 
@@ -169,9 +175,8 @@ export function LandingPage() {
               Everything in one place
             </h2>
             <p className="text-sm sm:text-base text-[#574E47] max-w-2xl leading-relaxed">
-              Share one escrow link, lock your client&apos;s project funds upfront, submit files
-              into a fixed 48-hour inspection window, and receive RUSD or mock M-Pesa payout on
-              approval.
+              Share one deal link, define the delivery deadline, submit an encrypted file locally, and
+              track the vault state from the creator workspace.
             </p>
           </div>
         </div>
@@ -183,7 +188,7 @@ export function LandingPage() {
               <div className="rounded-2xl border-2 border-[#14100E] overflow-hidden bg-[#EFECE6] aspect-[4/3]">
                 {!failedImages['client_desk'] ? (
                   <img
-                    src="/src/assets/images/client_studio_desk_1796474125119.jpg"
+                    src={clientStudioDesk}
                     alt="International studio client reviewing creative deliverables on laptop"
                     referrerPolicy="no-referrer"
                     onError={() => markFailed('client_desk')}
@@ -219,9 +224,9 @@ export function LandingPage() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="font-display text-base font-bold text-[#14100E]">
-                    Recent escrow links
+                    Sample deal links
                   </p>
-                  <p className="text-xs text-[#574E47]">Track every project status in real time</p>
+                  <p className="text-xs text-[#574E47]">Illustrative fixture data — not live account activity</p>
                 </div>
                 <Link
                   to="/dashboard"
@@ -270,27 +275,19 @@ export function LandingPage() {
         <div className="holdly-dark-pattern rounded-[28px] border-2 border-[#14100E] shadow-[0_8px_0_#120E0C] p-6 sm:p-10 lg:p-14 text-white grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-6 space-y-6">
             <p className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#FFC83D]">
-              03. Cross-border creator payout
+              03. Creator settlement
             </p>
             <h2 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.04] text-[#F7F1E8] text-balance">
-              Get paid without chasing international invoices
+              Get paid when the work is approved
             </h2>
             <p className="text-sm sm:text-base text-[#D8CEC2] leading-relaxed max-w-lg">
-              Your client pays securely upfront in USD while Holdly protects the scope until
-              approval. Keep 7.5% all-in as RUSD ($727.50 on $750) or cash out cleanly to mock
-              M-Pesa for 9.5% all-in ($712.50).
+              The calculator shows the configured escrow fee model for a $750 project. Checkout and
+              settlement run server-side on CKB testnet; no fiat or mobile-money payout is connected.
             </p>
 
             <div className="flex flex-wrap items-center gap-4">
               <Link to="/deals/new" className={buttonClasses('primary', 'lg')}>
                 Open fee calculator
-              </Link>
-              <Link
-                to="/deals/deal-northstar/cashout"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#FFC83D] hover:underline underline-offset-4 whitespace-nowrap"
-              >
-                <span>Preview $750 cash-out</span>
-                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
 
@@ -305,7 +302,7 @@ export function LandingPage() {
                   strokeLinejoin="round"
                 />
               </svg>
-              <span>Card checkout for them · RUSD or M-Pesa for you</span>
+              <span>Checkout and payout are modeled here; no transaction is executed</span>
             </div>
           </div>
 
@@ -313,7 +310,7 @@ export function LandingPage() {
             <div className="rounded-[22px] border-2 border-[#14100E] overflow-hidden bg-[#120E0C] aspect-[4/3] sm:aspect-[4/4]">
               {!failedImages['creator_nairobi'] ? (
                 <img
-                  src="/src/assets/images/creator_nairobi_studio_1796474125073.jpg"
+                  src={creatorNairobiStudio}
                   alt="Kenyan designer working on laptop with stylus at Nairobi studio"
                   referrerPolicy="no-referrer"
                   onError={() => markFailed('creator_nairobi')}
@@ -329,7 +326,7 @@ export function LandingPage() {
               <div className="aspect-square w-full rounded-xl overflow-hidden bg-[#EFECE6]">
                 {!failedImages['dial_overlay'] ? (
                   <img
-                    src="/src/assets/images/gold_settlement_dial_1796475736557.jpg"
+                    src={goldSettlementDial}
                     alt="Instant demo settlement dial"
                     referrerPolicy="no-referrer"
                     onError={() => markFailed('dial_overlay')}
@@ -340,7 +337,7 @@ export function LandingPage() {
                 )}
               </div>
               <p className="text-xs font-semibold text-[#14100E] text-center pt-1.5">
-                Instant Settlement (demo)
+                Fee calculation (preview)
               </p>
             </div>
           </div>
@@ -393,9 +390,8 @@ export function LandingPage() {
                 Clear pricing before anyone pays.
               </h2>
               <p className="text-sm sm:text-[15px] text-[#574E47] leading-relaxed">
-                Every basis point applies to the gross project amount. Clients pay a 4.5% service
-                fee at checkout; creators pay 3.0% escrow on approval, plus 2.0% only when cashing
-                out to M-Pesa.
+                The fee calculator applies the configured percentages to the gross project amount.
+                These are calculations only; no checkout or payout is executed in the browser preview.
               </p>
             </div>
 
@@ -403,7 +399,7 @@ export function LandingPage() {
               <div className="holdly-card p-4 space-y-1.5 hover:-translate-y-0.5 hover:shadow-[0_6px_0_#14100E]">
                 <div className="flex items-center gap-2 text-xs font-mono-tabular uppercase tracking-[0.04em] text-[#146C43] font-semibold">
                   <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Keep RUSD</span>
+                  <span>Creator net · escrow model</span>
                 </div>
                 <p className="font-mono-tabular text-2xl font-bold text-[#14100E]">$727.50</p>
                 <p className="text-[13px] text-[#574E47] leading-snug">
@@ -414,11 +410,11 @@ export function LandingPage() {
               <div className="holdly-card p-4 space-y-1.5 hover:-translate-y-0.5 hover:shadow-[0_6px_0_#14100E]">
                 <div className="flex items-center gap-2 text-xs font-mono-tabular uppercase tracking-[0.04em] text-[#B33F16] font-semibold">
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>M-Pesa cash-out</span>
+                  <span>Held until approval</span>
                 </div>
-                <p className="font-mono-tabular text-2xl font-bold text-[#14100E]">$712.50</p>
+                <p className="font-mono-tabular text-2xl font-bold text-[#14100E]">$750.00</p>
                 <p className="text-[13px] text-[#574E47] leading-snug">
-                  9.5% all-in · adds 2.0% cash-out fee
+                  Released only after the buyer approves the encrypted delivery
                 </p>
               </div>
             </div>
@@ -436,14 +432,13 @@ export function LandingPage() {
                   </h3>
                 </div>
                 <span className="font-mono-tabular text-xs border border-white/25 bg-white/10 text-[#F7F1E8] px-3 py-1 rounded-lg whitespace-nowrap">
-                  7.5% RUSD · 9.5% M-Pesa
+                7.5% all-in escrow fee
                 </span>
               </div>
               <div className="p-6">
                 <FeeBreakdown
                   grossUsdCents={75_000}
                   mode="full"
-                  includeCashout
                   showAllocationBar
                 />
               </div>
@@ -498,14 +493,9 @@ export function LandingPage() {
           </div>
 
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="flex items-start gap-2.5 max-w-2xl">
-              <ShieldCheck className="h-4 w-4 text-[#B33F16] mt-0.5 shrink-0" aria-hidden="true" />
-              <p className="text-sm text-[#574E47] leading-relaxed">{TESTNET_DISCLAIMER}</p>
-            </div>
-
             <div className="flex flex-wrap gap-3 shrink-0">
               <Link to="/deals/new" className={buttonClasses('primary', 'md')}>
-                <span>Create a demo deal</span>
+                <span>Create a deal</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link to="/demo" className={buttonClasses('outline', 'md')}>

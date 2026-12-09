@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Calendar, Clock, Lock, RotateCcw, ShieldCheck } from 'lucide-react';
 import { CustodyStepper } from '../components/holdly/CustodyStepper';
@@ -5,23 +6,65 @@ import { FeeBreakdown } from '../components/holdly/FeeBreakdown';
 import { StateBadge } from '../components/holdly/StateBadge';
 import { buttonClasses } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
-import { TESTNET_DISCLAIMER } from '../features/deals/constants';
 import { formatShortDate, getDealByToken } from '../features/deals/mock-data';
 import { calculateDealFees, formatUsdFromCents } from '../features/deals/money';
+import { getPublicDeal, captureBuyerTokenFromHash, type ApiDeal } from '../lib/api';
+
+function mapApiDeal(deal: ApiDeal) {
+  const amountUsdCents = Number(deal.amountMinor);
+  const createdAt = new Date(deal.createdAt);
+  const deadline = new Date(deal.deadlineAt);
+  const deliveryDays = Math.max(1, Math.round((deadline.getTime() - createdAt.getTime()) / 86_400_000));
+
+  return {
+    token: deal.publicId,
+    title: deal.title,
+    description: deal.description,
+    amountUsdCents,
+    state: deal.status,
+    creator: { name: 'Creator', location: 'Identity unavailable in API preview' },
+    buyer: { name: deal.buyerName, location: deal.buyerEmail },
+    deliveryDeadlineIso: deal.deadlineAt,
+    deliveryDays,
+    reviewWindowHours: deal.reviewWindowHours,
+  };
+}
 
 export function PublicDealPage() {
   const { token } = useParams();
-  const deal = getDealByToken(token);
+  const mockDeal = getDealByToken(token);
+  const [apiDeal, setApiDeal] = useState<ApiDeal | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token || mockDeal) return;
+    // The buyer capability travels in the fragment so it never reaches server logs.
+    captureBuyerTokenFromHash(token);
+    let cancelled = false;
+    getPublicDeal(token)
+      .then((result) => {
+        if (!cancelled) setApiDeal(result);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setApiError(error instanceof Error ? error.message : 'Unable to load this deal.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mockDeal, token]);
+
+  const deal = mockDeal ?? (apiDeal ? mapApiDeal(apiDeal) : undefined);
+  const isLiveDraft = !mockDeal && Boolean(apiDeal);
 
   if (!deal) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-4">
         <h1 className="font-display text-4xl font-extrabold text-[#14100E]">Deal link not found</h1>
         <p className="text-sm text-[#574E47]">
-          This preview token does not match one of the 9 mock deals.
+          {apiError ?? 'This deal link could not be found.'}
         </p>
-        <Link to="/demo" className={buttonClasses('primary', 'md')}>
-          Open demo state gallery
+        <Link to="/" className={buttonClasses('primary', 'md')}>
+          Return to overview
         </Link>
       </div>
     );
@@ -29,6 +72,8 @@ export function PublicDealPage() {
 
   const fees = calculateDealFees(deal.amountUsdCents);
   const formattedTotalDue = formatUsdFromCents(fees.buyerTotalDueCents);
+  const showLiveCheckout =
+    isLiveDraft && (deal.state === 'DRAFT' || deal.state === 'AWAITING_PAYMENT');
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-8">
@@ -36,7 +81,7 @@ export function PublicDealPage() {
       <div className="space-y-3 border-b border-[#CBC3B7] pb-6">
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs font-mono-tabular uppercase tracking-[0.08em] text-[#B33F16]">
-            Payment request from {deal.creator.name} ({deal.creator.location})
+            {isLiveDraft ? 'Live API deal' : `Payment request from ${deal.creator.name} (${deal.creator.location})`}
           </span>
           <StateBadge state={deal.state} />
         </div>
@@ -44,7 +89,10 @@ export function PublicDealPage() {
           {deal.title}
         </h1>
         <p className="text-sm font-mono-tabular text-[#574E47]">
-          Prepared for {deal.buyer.name} ({deal.buyer.location}) · UI preview — no payment was created
+          Prepared for {deal.buyer.name} ({deal.buyer.location}) ·{' '}
+          {mockDeal
+            ? 'Fixture preview — no payment was created'
+            : `Live API deal · ${deal.state}`}
         </p>
       </div>
 
@@ -141,15 +189,30 @@ export function PublicDealPage() {
               <FeeBreakdown grossUsdCents={deal.amountUsdCents} mode="buyer" />
 
               <div className="space-y-2 pt-2">
-                <Link
-                  to={`/d/${deal.token}/pay`}
-                  className={buttonClasses('primary', 'lg', 'w-full')}
-                >
-                  Pay {formattedTotalDue} (demo)
-                </Link>
-                <p className="text-xs font-mono-tabular text-center text-[#574E47]">
-                  UI preview — no payment will be charged
-                </p>
+                {isLiveDraft ? (
+                  <>
+                    <Link
+                      to={showLiveCheckout ? `/d/${deal.token}/pay` : `/d/${deal.token}/status`}
+                      className={buttonClasses('primary', 'lg', 'w-full')}
+                    >
+                      {showLiveCheckout ? 'Open testnet checkout' : 'Open live deal status'}
+                    </Link>
+                    <p className="text-xs font-mono-tabular text-center text-[#574E47]">
+                      {showLiveCheckout
+                        ? 'Fiber hold invoice · CKB testnet only'
+                        : 'View the live vault state for this deal'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <Link to={`/d/${deal.token}/pay`} className={buttonClasses('primary', 'lg', 'w-full')}>
+                      Open checkout preview · {formattedTotalDue}
+                    </Link>
+                    <p className="text-xs font-mono-tabular text-center text-[#574E47]">
+                      Fixture preview only — no payment will be charged
+                    </p>
+                  </>
+                )}
               </div>
 
               <div className="border-t border-dashed border-[#DDD7CE] pt-4 text-xs text-[#574E47] space-y-2">
@@ -157,16 +220,23 @@ export function PublicDealPage() {
                   Terms summary: funds held until delivery, 48-hour inspection, and release on
                   approval.
                 </p>
-                <p>{TESTNET_DISCLAIMER}</p>
               </div>
             </CardContent>
           </Card>
 
-          <div className="text-center">
-            <Link to={`/d/${deal.token}/status`} className="text-xs font-mono-tabular font-medium text-[#B33F16] hover:underline">
-              Already funded? View client status preview
-            </Link>
-          </div>
+          {!isLiveDraft ? (
+            <div className="text-center">
+              <Link to={`/d/${deal.token}/status`} className="text-xs font-mono-tabular font-medium text-[#B33F16] hover:underline">
+                Open client status preview
+              </Link>
+            </div>
+          ) : (
+            <div className="text-center">
+              <Link to={`/d/${deal.token}/status`} className="text-xs font-mono-tabular font-medium text-[#B33F16] hover:underline">
+                Open live deal status
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </div>

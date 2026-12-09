@@ -16,7 +16,6 @@ import {
   Pause,
   Play,
   ShieldCheck,
-  Smartphone,
   Wallet,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -81,11 +80,11 @@ const FLOW_STAGES: readonly FlowStage[] = [
     number: '04',
     title: 'Released on client approval',
     summary:
-      'Client approves delivery to release $727.50 in RUSD (7.5% all-in), with optional mock M-Pesa cash-out ($712.50).',
-    tag: 'Payout · RUSD or M-Pesa',
+      'Client approves delivery to release $727.50 after the 7.5% all-in fee. The release, bond return, and delivery-key reveal run server-side.',
+    tag: 'Release · escrow settlement',
     dealState: 'RELEASED',
-    chipLabel: '7.5% RUSD · 9.5% M-Pesa',
-    packetText: '$727.50 RUSD',
+    chipLabel: '7.5% all-in · released on approval',
+    packetText: '$727.50 released',
     packetPosition: 84,
     tone: 'gold',
   },
@@ -492,32 +491,21 @@ export function EscrowFlow3D() {
                 ) : null}
 
                 {activeStage.id === 'release' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    <div className="rounded-xl bg-[#E7F6EE] border border-[#146C43]/30 p-3">
-                      <p className="text-[#146C43] font-medium inline-flex items-center gap-1.5">
-                        <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                        Keep RUSD (7.5% all-in)
-                      </p>
-                      <p className="font-mono-tabular text-lg font-bold text-[#14100E] mt-0.5">
-                        $727.50
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-[#F8F7F4] border border-[#CBC3B7] p-3">
-                      <p className="text-[#574E47] font-medium inline-flex items-center gap-1.5">
-                        <Smartphone className="h-3.5 w-3.5 text-[#B33F16]" aria-hidden="true" />
-                        Mock M-Pesa (9.5% all-in)
-                      </p>
-                      <p className="font-mono-tabular text-lg font-bold text-[#14100E] mt-0.5">
-                        $712.50
-                      </p>
-                    </div>
+                  <div className="rounded-xl bg-[#E7F6EE] border border-[#146C43]/30 p-3 text-xs">
+                    <p className="text-[#146C43] font-medium inline-flex items-center gap-1.5">
+                      <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                      Creator net after the 7.5% all-in fee
+                    </p>
+                    <p className="font-mono-tabular text-lg font-bold text-[#14100E] mt-0.5">
+                      $727.50
+                    </p>
                   </div>
                 ) : null}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#574E47] pt-1">
                   <span>UI preview — no payment was created</span>
                   <span className="font-mono-tabular font-medium text-[#14100E]">
-                    1 RUSD = 1 USD (demo conversion)
+                    Modeled in USD · CKB testnet settlement
                   </span>
                 </div>
                 </motion.div>

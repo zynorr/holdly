@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AnimatePresence,
   motion,
   useMotionValue,
   useReducedMotion,
@@ -15,7 +14,6 @@ import { Money } from './Money';
 import { StateBadge } from './StateBadge';
 
 export function EscrowReceiptSlip() {
-  const [payoutMode, setPayoutMode] = useState<'rusd' | 'mpesa'>('mpesa');
   const fees = calculateDealFees(75_000);
   const prefersReducedMotion = useReducedMotion();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -147,92 +145,12 @@ export function EscrowReceiptSlip() {
               <div className="flex-1 flex items-baseline justify-between gap-2">
                 <div>
                   <p className="font-medium text-[#14100E]">Released on approval</p>
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.p
-                      key={payoutMode}
-                      initial={prefersReducedMotion ? false : { opacity: 0, y: 3 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -3 }}
-                      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                      className="text-xs text-[#574E47]"
-                    >
-                      {payoutMode === 'rusd'
-                        ? 'After 3.0% escrow fee (−$22.50)'
-                        : 'After 3.0% escrow & 2.0% M-Pesa (−$37.50)'}
-                    </motion.p>
-                  </AnimatePresence>
+                  <p className="text-xs text-[#574E47]">After 3.0% escrow fee (−$22.50)</p>
                 </div>
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.span
-                    key={payoutMode}
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                    transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                    className="font-mono-tabular text-sm font-bold text-[#146C43]"
-                  >
-                    {payoutMode === 'rusd' ? '$727.50' : '$712.50'}
-                  </motion.span>
-                </AnimatePresence>
+                <span className="font-mono-tabular text-sm font-bold text-[#146C43]">$727.50</span>
               </div>
             </li>
           </ol>
-
-          {/* Interactive Payout Mode Switcher */}
-          <div className="border-t border-dashed border-[#CBC3B7] pt-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-mono-tabular uppercase tracking-[0.04em] text-[#574E47]">
-                Creator payout path
-              </span>
-              <div
-                className="inline-flex rounded-full bg-[#EFECE6] p-0.5 border border-[#14100E]/20"
-                role="group"
-                aria-label="Preview payout option"
-              >
-                <button
-                  type="button"
-                  onClick={() => setPayoutMode('rusd')}
-                  aria-pressed={payoutMode === 'rusd'}
-                  className={cn(
-                    'relative px-3 py-1 rounded-full text-xs font-mono-tabular transition-colors duration-150 cursor-pointer whitespace-nowrap',
-                    payoutMode === 'rusd'
-                      ? 'text-[#FFC83D] font-semibold'
-                      : 'text-[#574E47] hover:text-[#14100E]',
-                  )}
-                >
-                  {payoutMode === 'rusd' ? (
-                    <motion.span
-                      layoutId="receipt-payout-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#1C1714]"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span className="relative z-10">Keep RUSD ($727.50)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPayoutMode('mpesa')}
-                  aria-pressed={payoutMode === 'mpesa'}
-                  className={cn(
-                    'relative px-3 py-1 rounded-full text-xs font-mono-tabular transition-colors duration-150 cursor-pointer whitespace-nowrap',
-                    payoutMode === 'mpesa'
-                      ? 'text-[#FFC83D] font-semibold'
-                      : 'text-[#574E47] hover:text-[#14100E]',
-                  )}
-                >
-                  {payoutMode === 'mpesa' ? (
-                    <motion.span
-                      layoutId="receipt-payout-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#1C1714]"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span className="relative z-10">M-Pesa ($712.50)</span>
-                </button>
-              </div>
-            </div>
 
             <div className="flex items-center justify-between gap-2 text-xs text-[#574E47]">
               <span className="font-mono-tabular">UI preview — no payment was created</span>
@@ -240,12 +158,11 @@ export function EscrowReceiptSlip() {
                 to="/demo"
                 className="inline-flex items-center gap-1 font-mono-tabular text-[#14100E] font-semibold hover:text-[#B33F16] hover:underline whitespace-nowrap shrink-0"
               >
-                <span>Explore 8 states</span>
+                <span>Explore all 9 states</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
           </div>
-        </div>
       </motion.div>
     </div>
   );

@@ -4,7 +4,7 @@ import { Money } from '../components/holdly/Money';
 import { StateBadge } from '../components/holdly/StateBadge';
 import { Button, buttonClasses } from '../components/ui/button';
 import { Card, CardContent, CardHeader } from '../components/ui/card';
-import { DEMO_CONVERSION_LABEL, TESTNET_DISCLAIMER } from '../features/deals/constants';
+import { DEMO_CONVERSION_LABEL } from '../features/deals/constants';
 import { formatDateTimeUtc, getDealById, isDealState } from '../features/deals/mock-data';
 import { calculateDealFees } from '../features/deals/money';
 
@@ -132,30 +132,12 @@ export function ReceiptPage() {
                 −<Money amountUsdCents={fees.creatorEscrowFeeCents} className="inline" />
               </span>
             </ReceiptRow>
-            <ReceiptRow label="Creator net in RUSD" strong>
+            <ReceiptRow label="Creator net after escrow fee" strong>
               <Money
                 amountUsdCents={fees.creatorNetAfterEscrowCents}
-                amountRusdBaseUnits={fees.creatorNetAfterEscrowRusdBaseUnits}
-                showRusd
                 className="items-end font-semibold text-[#146C43]"
               />
             </ReceiptRow>
-            {deal.cashoutCompleted ? (
-              <>
-                <ReceiptRow label="M-Pesa cash-out fee (2.0%)">
-                  <span className="font-mono-tabular text-[#574E47]">
-                    −<Money amountUsdCents={fees.creatorCashoutFeeCents} className="inline" />
-                  </span>
-                </ReceiptRow>
-                <ReceiptRow label="Creator net after M-Pesa cash-out" strong>
-                  <Money amountUsdCents={fees.creatorNetAfterCashoutCents} className="font-semibold text-[#14100E]" />
-                </ReceiptRow>
-              </>
-            ) : (
-              <ReceiptRow label="Optional M-Pesa cash-out (if selected: 2.0% fee)">
-                <Money amountUsdCents={fees.creatorNetAfterCashoutCents} className="text-xs text-[#574E47]" />
-              </ReceiptRow>
-            )}
           </div>
 
           {/* Demo transaction hash */}
@@ -165,7 +147,7 @@ export function ReceiptPage() {
               {demoTxHash}
             </p>
             <p className="text-xs text-[#574E47] pt-1">
-              {DEMO_CONVERSION_LABEL} · {TESTNET_DISCLAIMER}
+              {DEMO_CONVERSION_LABEL} · Preview transaction only
             </p>
           </div>
         </CardContent>

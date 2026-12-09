@@ -2,7 +2,6 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/holdly/AppShell';
 import { buttonClasses } from './components/ui/button';
 import { AdminPage } from './pages/AdminPage';
-import { CashoutPage } from './pages/CashoutPage';
 import { ClientStatusPage } from './pages/ClientStatusPage';
 import { CreateDealPage } from './pages/CreateDealPage';
 import { CreatorDealDetailPage } from './pages/CreatorDealDetailPage';
@@ -50,7 +49,6 @@ export default function App() {
           <Route path="/deals/new" element={<CreateDealPage />} />
           <Route path="/deals/:id" element={<CreatorDealDetailPage />} />
           <Route path="/deals/:id/receipt" element={<ReceiptPage />} />
-          <Route path="/deals/:id/cashout" element={<CashoutPage />} />
           <Route path="/d/:token" element={<PublicDealPage />} />
           <Route path="/d/:token/pay" element={<MockCheckoutPage />} />
           <Route path="/d/:token/status" element={<ClientStatusPage />} />

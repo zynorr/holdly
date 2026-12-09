@@ -115,7 +115,7 @@ export function getStateDescription(state: DealState): string {
     case 'DISPUTED':
       return 'Under Holdly review — funds stay locked until resolved.';
     case 'RELEASED':
-      return 'Approved by the client and released to the creator in RUSD.';
+      return 'Approved by the client and released to the creator.';
     case 'REFUNDED':
       return 'Hold cancelled and funds returned to the client.';
     case 'EXPIRED':

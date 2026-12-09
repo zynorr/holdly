@@ -1,24 +1,44 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { DemoActionButton } from '../components/holdly/DemoActionButton';
 import { Card, CardContent, CardDescription, CardHeader } from '../components/ui/card';
 import { Input } from '../components/ui/input';
+import { DemoActionButton } from '../components/holdly/DemoActionButton';
+import { loginCreator } from '../lib/api';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('wanjiku@kamau.design');
-  const [name, setName] = useState('Wanjiku Kamau');
+  const [email, setEmail] = useState('demo-creator@holdly.test');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [apiUnavailable, setApiUnavailable] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!email.trim() || !name.trim()) {
-      setError('Enter both creator name and email to open the preview workspace.');
+    if (!email.trim() || password.length < 8) {
+      setError('Enter the creator email and a password of at least 8 characters.');
       return;
     }
+
     setError(null);
-    // TODO(integration): Replace static mock sign-in with Auth.js magic link / session after Gate 0.
-    navigate('/dashboard', { state: { signedInCreator: name.trim(), signedInEmail: email.trim() } });
+    setApiUnavailable(false);
+    setIsSubmitting(true);
+    try {
+      await loginCreator(email.trim(), password);
+      navigate('/dashboard');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '';
+      // A network-level failure means the preview has no API; every HTTP
+      // response, including 401, keeps the user in the credential flow.
+      if (!message || message.includes('Failed to fetch') || message.includes('NetworkError')) {
+        setApiUnavailable(true);
+        setError('The API is not reachable. Use the local preview workspace below.');
+      } else {
+        setError(message);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -26,30 +46,18 @@ export function LoginPage() {
       <Card>
         <CardHeader className="border-b border-[#DDD7CE]">
           <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#B33F16] font-semibold">
-            UI preview — static mock sign-in
+            Creator access
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#14100E] mt-1">
             Creator sign-in
           </h1>
           <CardDescription>
-            Preview the creator dashboard as a fictional Nairobi creator. No account or session is
-            created.
+            Sign in with a creator account to create API deals and submit encrypted deliveries. Sessions
+            are stored hashed in PostgreSQL and sent through an httpOnly cookie.
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <div className="space-y-1.5">
-              <label htmlFor="login-name" className="block text-sm font-medium text-[#14100E]">
-                Creator name
-              </label>
-              <Input
-                id="login-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="name"
-              />
-            </div>
-
             <div className="space-y-1.5">
               <label htmlFor="login-email" className="block text-sm font-medium text-[#14100E]">
                 Creator email
@@ -58,8 +66,21 @@ export function LoginPage() {
                 id="login-email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
+                onChange={(event) => setEmail(event.target.value)}
+                autoComplete="username"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="login-password" className="block text-sm font-medium text-[#14100E]">
+                Password
+              </label>
+              <Input
+                id="login-password"
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
               />
             </div>
 
@@ -76,10 +97,20 @@ export function LoginPage() {
                 size="lg"
                 className="w-full"
                 wrapperClassName="w-full items-stretch"
-                demoHint="UI preview — opens dashboard with local mock data"
+                disabled={isSubmitting}
+                demoHint="Creates a real testnet creator session — no payment is created"
               >
-                Continue as Wanjiku Kamau (demo)
+                {isSubmitting ? 'Signing in…' : 'Sign in'}
               </DemoActionButton>
+
+              {apiUnavailable ? (
+                <Link
+                  to="/dashboard"
+                  className="text-center text-xs font-mono-tabular font-medium text-[#B33F16] hover:underline underline-offset-4"
+                >
+                  Open local preview workspace (fixtures only)
+                </Link>
+              ) : null}
 
               <Link
                 to="/"
