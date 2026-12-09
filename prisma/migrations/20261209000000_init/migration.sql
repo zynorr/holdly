@@ -47,7 +47,7 @@ CREATE TABLE "User" (
 -- CreateTable
 CREATE TABLE "CreatorProfile" (
     "id" UUID NOT NULL,
-    "userId" TEXT NOT NULL,
+    "userId" UUID NOT NULL,
     "country" TEXT NOT NULL DEFAULT 'KE',
     "bio" TEXT,
     "payout_method" TEXT NOT NULL DEFAULT 'M_PESA_MOCK',
@@ -61,7 +61,7 @@ CREATE TABLE "CreatorProfile" (
 CREATE TABLE "Deal" (
     "id" UUID NOT NULL,
     "publicId" TEXT NOT NULL,
-    "creatorId" TEXT NOT NULL,
+    "creatorId" UUID NOT NULL,
     "title" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "amount_minor" BIGINT NOT NULL,
@@ -86,7 +86,7 @@ CREATE TABLE "Deal" (
 -- CreateTable
 CREATE TABLE "FiberInvoice" (
     "id" UUID NOT NULL,
-    "dealId" TEXT NOT NULL,
+    "dealId" UUID NOT NULL,
     "role" "FiberInvoiceRole" NOT NULL DEFAULT 'PAYMENT',
     "payment_hash" TEXT NOT NULL,
     "invoiceString" TEXT,
@@ -109,7 +109,7 @@ CREATE TABLE "FiberInvoice" (
 -- CreateTable
 CREATE TABLE "Preimage" (
     "id" UUID NOT NULL,
-    "invoice_id" TEXT NOT NULL,
+    "invoice_id" UUID NOT NULL,
     "ciphertext" TEXT NOT NULL,
     "keyVersion" TEXT NOT NULL,
     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -120,7 +120,7 @@ CREATE TABLE "Preimage" (
 -- CreateTable
 CREATE TABLE "Delivery" (
     "id" UUID NOT NULL,
-    "dealId" TEXT NOT NULL,
+    "dealId" UUID NOT NULL,
     "note" TEXT,
     "fileKey" TEXT,
     "fileName" TEXT,
@@ -138,7 +138,7 @@ CREATE TABLE "Delivery" (
 -- CreateTable
 CREATE TABLE "Dispute" (
     "id" UUID NOT NULL,
-    "dealId" TEXT NOT NULL,
+    "dealId" UUID NOT NULL,
     "reason" TEXT,
     "evidence" TEXT,
     "status" "DisputeStatus" NOT NULL DEFAULT 'OPEN',
@@ -153,7 +153,7 @@ CREATE TABLE "Dispute" (
 -- CreateTable
 CREATE TABLE "LedgerEntry" (
     "id" UUID NOT NULL,
-    "dealId" TEXT NOT NULL,
+    "dealId" UUID NOT NULL,
     "type" "LedgerEntryType" NOT NULL,
     "amountMinor" BIGINT NOT NULL,
     "currency" TEXT NOT NULL,
@@ -167,7 +167,7 @@ CREATE TABLE "LedgerEntry" (
 -- CreateTable
 CREATE TABLE "DealEvent" (
     "id" UUID NOT NULL,
-    "dealId" TEXT NOT NULL,
+    "dealId" UUID NOT NULL,
     "type" TEXT NOT NULL,
     "actor" TEXT NOT NULL,
     "data" JSONB,

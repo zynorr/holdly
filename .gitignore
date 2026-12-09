@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+/.holdly-live-demo.env
+/.holdly-deliveries/
 
 # Build output
 build/

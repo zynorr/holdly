@@ -10,8 +10,8 @@ function Invoke-Rpc {
     param(
         [string]$Url,
         [string]$Method,
-        # Fiber's JSON-RPC server expects an array. No-argument methods must send
-        # `[]`; typed methods pass a single hashtable, e.g. @(@{ payment_hash = $hash }).
+        # Fiber v0.10.1 expects [] for node_info, but list_channels requires an
+        # empty ListChannelsParams object: @(@{}), not @().
         [object[]]$Params = @()
     )
 
@@ -28,7 +28,7 @@ function Invoke-Rpc {
 $results = foreach ($node in $nodes) {
     try {
         $info = Invoke-Rpc -Url $node.Url -Method 'node_info'
-        $channels = Invoke-Rpc -Url $node.Url -Method 'list_channels'
+        $channels = Invoke-Rpc -Url $node.Url -Method 'list_channels' -Params @(@{})
         $channelCount = @($channels.result.channels).Count
 
         [pscustomobject]@{

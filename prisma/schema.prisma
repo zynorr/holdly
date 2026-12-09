@@ -29,6 +29,11 @@ enum FiberInvoiceRole {
   BOND
 }
 
+enum SettlementAsset {
+  CKB
+  RUSD
+}
+
 enum BondStatus {
   NONE
   AWAITING_FUNDING
@@ -89,11 +94,28 @@ model User {
 
   creatorProfile CreatorProfile?
   deals          Deal[]
+  sessions       Session[]
+}
+
+/// Browser creator sessions. Only the SHA-256 digest of the cookie token is
+/// stored, so a database read cannot be replayed as a session.
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model CreatorProfile {
   id           String   @id @default(uuid()) @db.Uuid
-  userId       String   @unique
+  userId       String   @unique @db.Uuid
   user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   country      String   @default("KE")
   bio          String?
@@ -105,12 +127,13 @@ model CreatorProfile {
 model Deal {
   id                    String            @id @default(uuid()) @db.Uuid
   publicId              String            @unique
-  creatorId             String
+  creatorId             String            @db.Uuid
   creator               User              @relation(fields: [creatorId], references: [id], onDelete: Restrict)
   title                 String
   description           String
   amountMinor           BigInt            @map("amount_minor")
   currency              String            @default("USD")
+  settlementAsset       SettlementAsset   @default(CKB) @map("settlement_asset")
   buyerEmail            String            @map("buyer_email") @db.Citext
   buyerName             String?
   deadlineAt            DateTime          @map("deadline_at") @db.Timestamptz
@@ -122,6 +145,9 @@ model Deal {
   bondStatus            BondStatus        @default(NONE) @map("bond_status")
   bondFundingDeadlineAt DateTime?         @map("bond_funding_deadline_at") @db.Timestamptz
   deliveryKeyStatus     DeliveryKeyStatus @default(PENDING) @map("delivery_key_status")
+  /// Buyer capability: only the SHA-256 digest of the link fragment token.
+  buyerTokenHash        String?           @map("buyer_token_hash")
+  buyerTokenExpiresAt   DateTime?         @map("buyer_token_expires_at") @db.Timestamptz
   termsVersion          String?
   createdAt             DateTime          @default(now()) @db.Timestamptz
   updatedAt             DateTime          @updatedAt @db.Timestamptz
@@ -134,25 +160,26 @@ model Deal {
 }
 
 model FiberInvoice {
-  id                  String             @id @default(uuid()) @db.Uuid
-  dealId              String
-  deal                Deal               @relation(fields: [dealId], references: [id], onDelete: Restrict)
-  role                FiberInvoiceRole   @default(PAYMENT)
-  paymentHash         String             @unique @map("payment_hash")
-  invoiceString       String?
-  /// Testnet RUSD base units: 8 decimals, so 1 RUSD = 100,000,000.
-  amountRusdBaseUnits BigInt             @map("amount_rusd_base_units")
-  state               FiberInvoiceStatus @default(OPEN)
-  expiresAt           DateTime?          @map("expires_at") @db.Timestamptz
-  finalExpiryDeltaMs  BigInt             @default(604800000) @map("final_expiry_delta_ms")
-  receivedAt          DateTime?          @map("received_at") @db.Timestamptz
-  tlcExpiryAt         DateTime?          @map("tlc_expiry_at") @db.Timestamptz
-  holdDeadlineAt      DateTime?          @map("hold_deadline_at") @db.Timestamptz
-  settledAt           DateTime?          @map("settled_at") @db.Timestamptz
-  txHash              String?
-  rawJson             Json?
-  createdAt           DateTime           @default(now()) @db.Timestamptz
-  updatedAt           DateTime           @updatedAt @db.Timestamptz
+  id                 String             @id @default(uuid()) @db.Uuid
+  dealId             String             @db.Uuid
+  deal               Deal               @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  role               FiberInvoiceRole   @default(PAYMENT)
+  paymentHash        String             @unique @map("payment_hash")
+  invoiceString      String?
+  settlementAsset    SettlementAsset    @map("settlement_asset")
+  /// Native CKB shannons or RUSD UDT base units, selected by settlementAsset.
+  amountBaseUnits    BigInt             @map("amount_base_units")
+  state              FiberInvoiceStatus @default(OPEN)
+  expiresAt          DateTime?          @map("expires_at") @db.Timestamptz
+  finalExpiryDeltaMs BigInt             @default(604800000) @map("final_expiry_delta_ms")
+  receivedAt         DateTime?          @map("received_at") @db.Timestamptz
+  tlcExpiryAt        DateTime?          @map("tlc_expiry_at") @db.Timestamptz
+  holdDeadlineAt     DateTime?          @map("hold_deadline_at") @db.Timestamptz
+  settledAt          DateTime?          @map("settled_at") @db.Timestamptz
+  txHash             String?
+  rawJson            Json?
+  createdAt          DateTime           @default(now()) @db.Timestamptz
+  updatedAt          DateTime           @updatedAt @db.Timestamptz
 
   preimage Preimage?
 
@@ -161,7 +188,7 @@ model FiberInvoice {
 
 model Preimage {
   id         String       @id @default(uuid()) @db.Uuid
-  invoiceId  String       @unique @map("invoice_id")
+  invoiceId  String       @unique @map("invoice_id") @db.Uuid
   invoice    FiberInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   ciphertext String
   keyVersion String
@@ -170,7 +197,7 @@ model Preimage {
 
 model Delivery {
   id             String   @id @default(uuid()) @db.Uuid
-  dealId         String
+  dealId         String   @db.Uuid
   deal           Deal     @relation(fields: [dealId], references: [id], onDelete: Restrict)
   note           String?
   fileKey        String?
@@ -182,11 +209,14 @@ model Delivery {
   ciphertextHash String?  @map("ciphertext_hash")
   plaintextHash  String?  @map("plaintext_hash")
   createdAt      DateTime @default(now()) @db.Timestamptz
+
+  /// One delivery per deal: replacement is not part of the product contract.
+  @@unique([dealId])
 }
 
 model Dispute {
   id             String        @id @default(uuid()) @db.Uuid
-  dealId         String        @unique
+  dealId         String        @unique @db.Uuid
   deal           Deal          @relation(fields: [dealId], references: [id], onDelete: Restrict)
   reason         String?
   evidence       String?
@@ -199,7 +229,7 @@ model Dispute {
 
 model LedgerEntry {
   id          String          @id @default(uuid()) @db.Uuid
-  dealId      String
+  dealId      String          @db.Uuid
   deal        Deal            @relation(fields: [dealId], references: [id], onDelete: Restrict)
   type        LedgerEntryType
   amountMinor BigInt
@@ -211,7 +241,7 @@ model LedgerEntry {
 
 model DealEvent {
   id        String   @id @default(uuid()) @db.Uuid
-  dealId    String
+  dealId    String   @db.Uuid
   deal      Deal     @relation(fields: [dealId], references: [id], onDelete: Restrict)
   type      String
   actor     String
