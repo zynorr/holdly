@@ -2,7 +2,7 @@
 
 > **Status: not deployed.** There is no public URL, VPS, custom domain, CI/CD pipeline, or demo video. This document is a runbook for a future deployment; it does not describe a live environment.
 >
-> The project is a **testnet prototype**. Do not use it to move real money. The UI is mock data, the API is a testnet scaffold with wired vault routes, and the Fiber integration is a manual single-hold spike. The dual-hold vault, API routes, worker, and encrypted delivery are implemented but have not been run end-to-end against PostgreSQL or live Fiber nodes.
+> The project is a **testnet prototype**. Do not use it to move real money. The UI is mock data, and the API/Fiber integration is testnet-only. The CKB dual-hold vault, API routes, worker, encrypted delivery, release, refund, and bond-return paths have been run end-to-end against Neon PostgreSQL and live Fiber nodes. RUSD remains blocked pending funded Stable++ RUSD liquidity.
 
 ---
 
@@ -13,7 +13,7 @@
 | React SPA | Working, mock data | **Yes** | Static build in `dist/`; needs SPA fallback. |
 | Express API | Testnet scaffold | **Yes, with caveats** | Runs through `tsx`; no compiled server build. Health, one lookup, and vault routes. The vault routes have not run against PostgreSQL. |
 | PostgreSQL schema | Defined; initial migration committed | **With setup** | Apply with `prisma migrate deploy` (or `prisma db push` for a disposable demo). |
-| Fiber merchant node | Manual testnet spike | **Testnet only** | Not called by the app except for a health check. RUSD leg unproven. |
+| Fiber merchant node | Live CKB testnet integration | **Testnet only** | CKB dual-hold, encrypted delivery, release, refund, and bond-return paths are proven; RUSD remains unproven. |
 | Smart contracts | None | **N/A** | No Holdly contracts, ABIs, or deployment scripts exist. The RUSD UDT type script is an existing testnet asset, not a Holdly contract. |
 
 There is no Dockerfile, no `docker-compose.yml`, no Kubernetes manifest, no Terraform, and no CI workflow in the repository.
@@ -111,7 +111,7 @@ try_files {path} /index.html
 
 ### Environment
 
-`VITE_APP_URL` is read by the frontend when it builds a placeholder deal link. Vite inlines `VITE_*` variables at **build time**, so rebuild the bundle for each environment:
+`VITE_APP_URL` is read by the frontend when it builds deal links. Vite inlines `VITE_*` variables at **build time**, so rebuild the bundle for each environment:
 
 ```bash
 VITE_APP_URL=https://app.example.com npm run build
@@ -125,6 +125,8 @@ npm run build
 ```
 
 The fallback is `https://demo.holdly.test`, which is a placeholder and does not resolve to a deployed Holdly site.
+
+The create-deal UI uses the httpOnly creator session established at `/login`; `VITE_API_BASE_URL` remains optional. The testnet-only `VITE_CREATOR_API_TOKEN` is a fallback for builds that cannot use cookies and must not be used for production authentication. If the API is served from the same origin, leave `VITE_API_BASE_URL` empty; local Vite development proxies `/api` to port 3002.
 
 ### Static hosting checklist
 
@@ -166,11 +168,48 @@ DATABASE_URL=postgresql://holdly:...@db.internal:5432/holdly?schema=public
 FIBER_RPC_URL=http://fiber-merchant.internal:8237
 PREIMAGE_ENCRYPTION_KEY=<32-byte hex or base64>
 PREIMAGE_KEY_VERSION=v1
+DELIVERY_STORAGE_DRIVER=s3
+DELIVERY_S3_ENDPOINT=https://s3.example.internal
+DELIVERY_S3_REGION=us-east-1
+DELIVERY_S3_BUCKET=holdly-private-deliveries
+DELIVERY_S3_ACCESS_KEY_ID=<service access key>
+DELIVERY_S3_SECRET_ACCESS_KEY=<service secret>
+DELIVERY_S3_FORCE_PATH_STYLE=false
 VAULT_OPERATOR_TOKEN=<32-byte hex>
+CREATOR_API_TOKEN=<32-byte hex>
+CREATOR_API_USER_ID=<creator UUID>
 LOG_LEVEL=info
 ```
 
-`VAULT_OPERATOR_TOKEN` gates release/refund/seize/bond-payout through the `x-holdly-operator-token` header. When it is unset those routes return `403`. The buyer/creator vault routes (payment-hold, bond-hold, delivery) are not authenticated yet.
+`VAULT_OPERATOR_TOKEN` gates release/refund/seize/bond-payout/dispute-resolution through the `x-holdly-operator-token` header; the `/admin` console collects that token in the browser tab and calls the same routes. `CREATOR_API_TOKEN` plus `CREATOR_API_USER_ID` gate `POST /api/deals` and encrypted delivery through `Authorization: Bearer ...`; when either creator variable is unset, those creator actions return `403`. Payment-hold now requires the owning creator (session or bearer) because the creator supplies `SHA-256(K)`. Bond-hold also requires the owning creator and stays unavailable until the buyer payment is `RECEIVED`; the reconcile worker remains the authority that marks the deal `FUNDS_LOCKED` once both holds are funded.
+
+Encrypted delivery storage defaults to the local filesystem for development and tests. Production refuses to start unless `DELIVERY_STORAGE_DRIVER=s3` and all S3-compatible settings are present. The bucket must be private; only the API service credentials should have access. The API signs object `PUT` and `GET` requests with AWS Signature V4 and supports AWS S3, Cloudflare R2, MinIO, and compatible providers.
+
+### Buyer capability links
+
+Each deal has a buyer capability token. Only its SHA-256 hash and expiry (30 days) are stored. The creator receives the raw token once at creation or by calling `POST /api/deals/:publicId/buyer-token`, which rotates it and invalidates the previous link.
+
+The shareable link places the token in the URL fragment, for example `/d/<publicId>#k=<token>`. Browsers never send fragments to the server, so the token stays out of access logs and Referer headers. The SPA stores it for the session and sends it as `x-holdly-buyer-token` on deal, vault, artifact, and delivery-key reads. A public ID alone returns `401`.
+
+### Readiness
+
+`GET /api/health` reports whether the process and its core dependencies are alive. `GET /api/ready` is the stricter testnet contract: it checks PostgreSQL, Fiber `node_info`, artifact storage, the preimage encryption key, creator authentication, and operator authentication. It returns `200 { status: "ready" }` only when every check passes, and `503` with per-check details otherwise. It never returns secret values.
+
+### Creator sessions
+
+Creators sign in with `POST /api/auth/login` (`{ email, password }`). The API verifies a scrypt password hash and sets a hashed, revocable session in an httpOnly cookie (`holdly_session`). `GET /api/auth/session` returns the active creator; `POST /api/auth/logout` revokes the session. `POST /api/deals` and encrypted delivery accept the session cookie, with the bearer token retained only for automation.
+
+Set a creator password on the testnet database without reseeding:
+
+```bash
+npm run creator:password -- demo-creator@holdly.test holdly-demo-password
+```
+
+Run the readiness contract from the CLI before starting a lifecycle run:
+
+```bash
+npm run check:testnet
+```
 
 The reconcile worker is a second process:
 
@@ -191,7 +230,9 @@ Put the API behind a TLS-terminating reverse proxy and:
 - set sane timeouts (the Fiber RPC client uses a 10-second timeout),
 - do **not** expose the Fiber RPC port.
 
-The app has no authentication, authorization, rate limiting, CSRF protection, or idempotency middleware. Do not put it in front of real money or personal data in its current state.
+The app has bounded creator/operator token authentication, browser creator sessions, buyer capability links, and `Idempotency-Key` replay protection. It still has no rate limiting, CSRF-specific protection, or production-grade audit pipeline. Do not put it in front of real money or personal data in its current state.
+
+**Post-hackathon (not in the UI):** M-Pesa sandbox payout (Daraja/Safaricom), card checkout, KYC, fiat on/off-ramps, and mainnet settlement. The cash-out page, route, receipt line, and landing-page comparison were removed so the UI only presents implemented, end-to-end-tested functionality.
 
 ### Health check
 
@@ -253,31 +294,39 @@ npx prisma db push
 
 `db push` can drop or alter data without a migration history. Do not use it for a database you intend to keep.
 
-**Verification note:** the migration was generated and schema-validated offline; it has not been applied to a live PostgreSQL instance in this environment.
+**Verification note:** the committed migrations were deployed to the configured Neon PostgreSQL testnet database and exercised by the live CKB demo. Apply them with `npm run db:migrate` in each new environment before starting the API or worker.
 
 ### Seed data
 
-There is no seed script. The frontend does not read the database. The database-backed routes are:
+The repository includes `npm run db:seed` for the stable CKB demo row and `npm run demo:prepare` for a fresh idempotent happy-path row. The frontend does not read the database. The database-backed routes are:
 
 ```text
+POST /api/auth/login
+POST /api/auth/logout
+GET  /api/auth/session
 GET  /api/public/deals/:publicId
+POST /api/deals                         (creator session cookie or Bearer token)
+POST /api/deals/:publicId/buyer-token   (creator; rotates the buyer capability)
 GET  /api/deals/:publicId/vault
 GET  /api/deals/:publicId/vault/delivery-key   (after RELEASED; unauthenticated)
-POST /api/deals/:publicId/vault/payment-hold
-POST /api/deals/:publicId/vault/bond-hold
-POST /api/deals/:publicId/vault/delivery
+POST /api/deals/:publicId/vault/payment-hold   (creator; commitment-first hold)
+POST /api/deals/:publicId/vault/bond-hold      (creator; after payment received)
+POST /api/deals/:publicId/vault/delivery     (owner creator; one delivery, ≤10 MiB)
+POST /api/deals/:publicId/vault/approve        (buyer capability; release)
+POST /api/deals/:publicId/vault/dispute        (buyer capability)
+POST /api/deals/:publicId/vault/dispute/resolve (operator)
 POST /api/deals/:publicId/vault/release        (operator)
 POST /api/deals/:publicId/vault/refund         (operator)
 POST /api/deals/:publicId/vault/seize          (operator)
 POST /api/deals/:publicId/vault/bond-payout    (operator)
 ```
 
-There is no `POST /api/deals`, so a fresh database has no deals and every deal route returns `404`. Insert a row manually if you need to demonstrate a lookup. The operator routes require `VAULT_OPERATOR_TOKEN`; the delivery route requires `PREIMAGE_ENCRYPTION_KEY`.
+`POST /api/deals` and `POST /api/deals/:publicId/vault/delivery` are available for API clients and require `Authorization: Bearer <CREATOR_API_TOKEN>`. The server maps the token to `CREATOR_API_USER_ID`; it never accepts a caller-supplied creator UUID. A fresh database has no deals until that route, `npm run db:seed`, or `npm run demo:prepare` creates one. The operator routes require `VAULT_OPERATOR_TOKEN`; delivery also requires `PREIMAGE_ENCRYPTION_KEY`.
 
 ### Backup and retention
 
 - Enable automated backups and point-in-time recovery if the database contains anything you care about.
-- The vault service now writes `Preimage`, `Delivery`, `LedgerEntry`, and `DealEvent` rows, but this has not been executed against a live database. `AuditEvent` and `IdempotencyKey` still have no writer. Do not treat the presence of the tables as evidence that the accounting or audit trail has been verified.
+- The CKB live run wrote and verified `Preimage`, `Delivery`, `LedgerEntry`, and `DealEvent` rows in Neon. `IdempotencyKey` now has a writer; `AuditEvent` still has none, so production accounting and audit requirements need additional review.
 
 ---
 
@@ -294,7 +343,7 @@ There is no `POST /api/deals`, so a fresh database has no deals and every deal r
 
 ### What the app does
 
-`node_info` for `/api/health`. The vault routes and worker call `new_invoice`, `get_invoice`, `settle_invoice`, `cancel_invoice`, `send_payment`, and `list_channels` through `src/server/fiber/holdInvoice.ts`, and `preimage.ts` encrypts keys at rest. These paths are wired but have not been executed against a live node; no HTTP route or worker has completed a live dual-hold.
+`node_info` for `/api/health`. The vault routes and worker call `new_invoice`, `get_invoice`, `settle_invoice`, `cancel_invoice`, `send_payment`, and `list_channels` through `src/server/fiber/holdInvoice.ts`, and `preimage.ts` encrypts keys at rest. The CKB path has completed a live dual-hold, encrypted-delivery, release, and refund run against Neon PostgreSQL and Fiber v0.10.1.
 
 ### Deployment rules
 
@@ -326,6 +375,14 @@ Until that is resolved, the deployment is CKB-only for the proven leg. Do not cl
 | `FIBER_RPC_URL` | `http://127.0.0.1:8237` | Private merchant RPC | Health check only. Never public. |
 | `FIBER_BUYER_RUSD_ADDRESS` | Unset | Testnet address | Reserved; not read by the app. |
 | `FIBER_MERCHANT_RUSD_ADDRESS` | Unset | Testnet address | Reserved; not read by the app. |
+| `DELIVERY_STORAGE_DRIVER` | `filesystem` | `s3` | Production requires S3-compatible private object storage. |
+| `DELIVERY_STORAGE_DIR` | `./.holdly-deliveries` | Unset | Local filesystem artifact root. |
+| `DELIVERY_S3_ENDPOINT` | Unset | Provider endpoint | Required when the storage driver is `s3`. |
+| `DELIVERY_S3_REGION` | `us-east-1` | Provider region | Use `auto` for providers such as R2 when required. |
+| `DELIVERY_S3_BUCKET` | Unset | Private bucket | Required when the storage driver is `s3`. |
+| `DELIVERY_S3_ACCESS_KEY_ID` | Unset | Secret manager value | Service identity with object read/write only. |
+| `DELIVERY_S3_SECRET_ACCESS_KEY` | Unset | Secret manager value | Never expose to the browser. |
+| `DELIVERY_S3_FORCE_PATH_STYLE` | `true` | Provider-specific | Set `false` for virtual-hosted AWS S3 URLs. |
 | `LOG_LEVEL` | `info` | `info` or `warn` | Pino log level. |
 
 Never commit a real `.env`. The root `.gitignore` covers `.env*` except `.env.example`, plus `.aistudio/`, build output, and Fiber spike node data, keys, logs, and binaries.
@@ -436,7 +493,7 @@ There are no metrics, traces, dashboards, or alerts in the repository.
 
 ### Incident notes
 
-- If Fiber is down, the API health check reports `fiber: "down"`. The UI is unaffected because it does not call the API.
+- If Fiber is down, the API health check reports `fiber: "down"`. The mock UI remains available; live draft creation/public lookup may fail when the API or database is unavailable.
 - If the database is down, the API health check reports `db: false`. The UI is unaffected.
 - If the RUSD leg fails, do not silently substitute a self-issued UDT. Record the failure and keep the CKB-only disclosure.
 

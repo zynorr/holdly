@@ -1,6 +1,6 @@
 # Architecture
 
-> **Scope:** this document describes the repository as it exists today, not the intended production system. The UI is a mock-data prototype; the Express API is a testnet scaffold with vault routes wired to service modules for hold invoices, the dual-hold bond policy, reconciliation, and encrypted delivery; the Fiber integration is a manual single-hold testnet spike. No vault route or worker has run against a live database or a live dual-hold, and the UI never calls the API.
+> **Scope:** this document describes the repository as it exists today, not the intended production system. The UI is primarily a mock-data prototype with an opt-in testnet create-deal/public-lookup API integration; the Express API exposes a Neon-backed testnet vault integration with hold invoices, the dual-hold bond policy, reconciliation, encrypted delivery, release, refund, and delivery-key reveal. The CKB path has been run end to end against Fiber v0.10.1.
 
 ---
 
@@ -8,12 +8,12 @@
 
 Holdly is a testnet **bonded delivery vault** for small cross-border creative deals. The system has four distinct layers:
 
-1. **React SPA** — the interactive demo. It reads local mock fixtures and never calls the API.
+1. **React SPA** — the interactive demo. It reads local mock fixtures by default and can create/load API deals when the explicitly testnet-only frontend token is configured.
 2. **Express API** — a testnet scaffold with a health endpoint, a Prisma-backed public-deal lookup, and vault routes wired to the service layer.
-3. **PostgreSQL / Prisma** — the intended persistence layer. Optional locally; an initial migration is committed but has not been applied here.
-4. **Fiber / CKB testnet** — a manual spike that proved the single hold-invoice lifecycle, plus service modules (`src/server/fiber/holdInvoice.ts`, `src/server/deals/bondPolicy.ts`, `src/server/delivery/encryptedDelivery.ts`) now exposed through testnet API routes and a polling worker. They have not been run against a live database or node, and the UI does not call them.
+3. **PostgreSQL / Prisma** — the persistence layer. The committed migrations have been applied to the configured Neon testnet database; local development remains optional.
+4. **Fiber / CKB testnet** — a live integration that has proven the dual-hold lifecycle, reconciliation worker, encrypted delivery, release, refund, bond return, and delivery-key reveal against Neon PostgreSQL and Fiber v0.10.1. The browser integration now creates drafts, reads vault state, and submits bounded locally encrypted ciphertext to the testnet artifact store; settlement mutations remain server-side.
 
-The separation is deliberate for the demo: the UI can be explored without a database, Fiber node, or wallet.
+The separation is deliberate for the demo: the UI can still be explored without a database, Fiber node, wallet, or frontend API token.
 
 ```mermaid
 flowchart TB
@@ -56,7 +56,7 @@ flowchart TB
   API -.->|"health only"| MN
 ```
 
-**Current reality:** the browser does not call the API. The SPA is a static bundle with client-side routes and local state. The API is exercised only by direct HTTP calls.
+**Current reality:** the browser calls only the draft-creation and public-deal lookup API routes when the explicitly testnet-only frontend token is configured. The rest of the SPA remains local mock state, and vault mutations are exercised through direct HTTP calls.
 
 ---
 
@@ -65,7 +65,7 @@ flowchart TB
 | Path | Responsibility |
 |---|---|
 | `src/App.tsx` | Router: 12 routes plus a 404. |
-| `src/pages/` | Route-level screens: landing, login, dashboard, create deal, creator detail, receipt, cash-out, public deal, checkout, client status, admin, demo gallery. |
+| `src/pages/` | Route-level screens: landing, login, dashboard, create deal, creator detail, receipt, public deal, checkout, client status, admin, demo gallery. |
 | `src/components/holdly/` | Deal-specific components: `StateBadge`, `CustodyStepper`, `BondPanel`, `EncryptedDeliveryCard`, `FeeBreakdown`, `Money`, `DealTimeline`, `EscrowReceiptSlip`, `EscrowFlow3D`, `PreviewStateSwitcher`, `CopyLink`, `DemoActionButton`, `TestnetBanner`. |
 | `src/components/ui/` | Primitive button, card, dialog, and input components. |
 | `src/features/deals/` | Domain types, constants, fee math, bond math, validation, mock fixtures, and tests. |
@@ -95,7 +95,7 @@ flowchart TB
 All deal data comes from `src/features/deals/mock-data.ts`:
 
 - 9 fixtures, one per `DealState`.
-- Integer USD cents (`amountUsdCents`) and string RUSD base units (`amountRusdBaseUnits`).
+- Integer USD cents (`amountUsdCents`) plus explicit settlement-asset semantics in the server domain (`CKB` or `RUSD`).
 - Bond terms: `bondBps`, `bondAmountUsdCents`, `bondState`, `bondInvoiceState`, and funding deadline.
 - Delivery-key state: `deliveryKeyCommitment` and `deliveryKeyState`.
 - Timeline events, audit entries, invoice references, held-TLC expiries, and demo transaction hashes.
@@ -114,8 +114,7 @@ The fixtures are not persisted. Refreshing the browser resets any local state.
 | Checkout | Demo card modal; routes to `AWAITING_BOND` or `FUNDS_LOCKED` | Local dialog state; no payment call |
 | Client status | Preview all states; encrypted delivery card; bond panel | `?preview=STATE`; `PreviewStateSwitcher` |
 | Receipt | Print receipt with a separate bond line | `window.print()`; mock invoice and tx hash |
-| Cash-out | Mock phone validation and payout reference | Local state; no M-Pesa call |
-| Admin | Select a fixture and view payment/bond invoice states | Local selection; static table |
+| Admin | Select a fixture and view payment/bond invoice states; live operator console | Local selection plus operator-token actions |
 | Demo gallery | All 9 states | `MOCK_DEALS`; sets a `noindex` meta tag |
 
 ### Fee engine
@@ -124,7 +123,7 @@ The fixtures are not persisted. Refreshing the browser resets any local state.
 
 - All amounts are integer USD cents; no floating-point arithmetic.
 - `calculateDealFees(grossCents)` applies basis points to the gross amount and derives the displayed total-fee percentages.
-- `usdCentsToRusdBaseUnits` / `rusdBaseUnitsToUsdCents` convert using `RUSD_BASE_UNITS_PER_CENT`, derived from 8-decimal RUSD. Under the demo `1 RUSD = 1 USD` conversion, 1 USD cent = 1,000,000 base units.
+- `usdCentsToRusdBaseUnits` / `rusdBaseUnitsToUsdCents` are RUSD-only 8-decimal UDT conversions. `usdCentsToCkbShannons` converts native CKB amounts to shannons; `usdCentsToSettlementBaseUnits` selects the explicit deal asset. The CKB live demo uses a fixed 1,000,000 shannons per USD cent display conversion.
 - `parseUsdInputToCents` parses decimal strings without float drift.
 - `validateNewDealInput` enforces title, description, client, email, positive amount, and 1–60 delivery days.
 
@@ -222,18 +221,18 @@ The diagram shows the core deal relationships. A deal has up to two Fiber invoic
 
 | Model | Purpose | Key notes |
 |---|---|---|
-| `User` | Creator/admin identity | `email` is `citext`; `passwordHash` exists but auth is not implemented. |
+| `User` | Creator/admin identity | `email` is `citext`; passwords use scrypt; browser sessions are hashed, revocable records. |
 | `CreatorProfile` | Creator country, bio, payout method | Defaults to `KE` and `M_PESA_MOCK`. |
 | `Deal` | Project scope, amount, deadline, status, bond terms | `amountMinor` is `BigInt`; status defaults to `DRAFT`; `bondBps`, `bondAmountMinor`, `bondStatus`, and `bondFundingDeadlineAt` model the separate bond. |
-| `FiberInvoice` | Payment or bond hold invoice | `role` distinguishes `PAYMENT`/`BOND`; `paymentHash` is unique; `amountRusdBaseUnits` is a `BigInt` in 8-decimal base units; `finalExpiryDeltaMs` defaults to 7 days; stores `tlcExpiryAt` and `holdDeadlineAt`; unique per `(dealId, role)`. |
-| `Preimage` | Encrypted settlement secret, scoped to one invoice | AES-256-GCM ciphertext (`v1:iv:tag:ciphertext`) and key version; generation/encryption exists in `src/server/fiber/preimage.ts`, but no route or database write is wired. |
+| `FiberInvoice` | Payment or bond hold invoice | `role` distinguishes `PAYMENT`/`BOND`; `settlementAsset` identifies native CKB or RUSD UDT; `amountBaseUnits` is a `BigInt` in the selected asset's units; `paymentHash` is unique; `finalExpiryDeltaMs` defaults to 7 days; stores `tlcExpiryAt` and `holdDeadlineAt`; unique per `(dealId, role)`. |
+| `Preimage` | Encrypted settlement secret, scoped to one invoice | AES-256-GCM ciphertext (`v1:iv:tag:ciphertext`) and key version; written by the vault service when a hold invoice is created or settled. |
 | `Delivery` | Delivery note/file metadata and encrypted manifest | Stores file metadata, `encrypted`, `manifest`, `ciphertextHash`, and `plaintextHash`; file storage is not implemented. |
 | `Dispute` | Buyer dispute and resolution | Status enum; admin resolution is not implemented. |
-| `LedgerEntry` | Buyer charge, platform fee, creator payable, cash-out, refund, Fiber fee, and bond deposit/return/seizure/payout | The vault service writes release/refund/bond entries; not yet exercised against PostgreSQL. |
+| `LedgerEntry` | Buyer charge, platform fee, creator payable, cash-out, refund, Fiber fee, and bond deposit/return/seizure/payout | The vault service writes release/refund/bond entries; the CKB live run verified these writes against Neon PostgreSQL. |
 | `DealEvent` | Timeline/audit events | Written by the vault service and reconcile worker. |
 | `AuditEvent` | Admin/system audit log | Includes optional IP/user agent. |
 | `Job` | Background work queue | Reserved for queued work; the current worker polls in-process and does not use this table. |
-| `IdempotencyKey` | Request replay protection | Schema exists; middleware is not implemented. |
+| `IdempotencyKey` | Request replay protection | `Idempotency-Key` middleware reserves a key per `(method, path, body)`; completed responses replay and conflicts return `409`. |
 
 **Important:** the frontend does not read any of these tables. The only API route that touches the database is the public-deal lookup, and there is no route to create a deal.
 
@@ -447,9 +446,9 @@ All basis points apply to the gross project amount:
 |---|---:|---:|
 | Buyer fee | 450 | $33.75 |
 | Creator escrow fee | 300 | $22.50 |
-| Creator cash-out fee | 200 | $15.00 |
-| Total keeping RUSD | 750 | $56.25 |
-| Total with cash-out | 950 | $71.25 |
+| Total fees | 750 | $56.25 |
+
+The 2% cash-out fee (950 bps total) is a **post-hackathon** model value only. It is not charged, implemented, or shown in the UI.
 
 ### Ledger intent (from the build reference)
 
@@ -458,12 +457,6 @@ On payment:
 - Debit buyer charge (amount + buyer fee).
 - Credit platform fee (buyer margin + creator escrow).
 - Credit creator payable (amount − creator escrow).
-
-On cash-out:
-
-- Debit creator payable.
-- Credit cash-out fee.
-- Credit creator net (mock M-Pesa).
 
 On refund:
 
@@ -486,7 +479,7 @@ The `LedgerEntryType` enum and `LedgerEntry` model exist, but no ledger-writing 
 | Encrypted delivery | AES-GCM implementation and manifest validation exist; no storage or route wiring | Store ciphertext out of band, serve it only after key release, verify hashes on download |
 | Fiber node keys | Testnet keys under gitignored `scripts/fiber-spike/node-*` | Separate production keys; secret manager; rotation |
 | Deal access | No auth; public ID is the only lookup key | Creator sessions, buyer link tokens, rate limits, audit trail |
-| Idempotency | Schema table exists; no middleware | Enforce on create/settle/cancel/refund |
+| Idempotency | `Idempotency-Key` middleware persists reservations and responses; one delivery per deal is enforced by a unique index | Extend keys to webhook receivers and add rate limits |
 | Logging | Pino; no PII policy | Redact emails, tokens, preimages, and RPC credentials |
 
 ### No smart contracts
@@ -502,7 +495,7 @@ There is no contract layer to audit. The escrow primitive is a Fiber hold invoic
 - **RUSD decimals** — testnet RUSD uses 8 decimals (`RUSD_DECIMALS = 8`), confirmed by the 2026-11-05 faucet output (`20 RUSD = 2,000,000,000` base units) and the official Fiber guide. The RUSD settlement leg remains unproven. See `docs/fiber.md` §6 and `src/features/deals/constants.ts`.
 - **No migrations gap** — the initial migration is committed. `prisma db push` remains the quickest disposable-schema path; production should use `prisma migrate deploy`.
 - **No production server build** — the API runs TypeScript through `tsx`. Add a build step or process manager for deployment.
-- **No CORS** — the UI and API are separate origins locally, but the UI does not call the API. Add CORS or a same-origin proxy when wiring them.
+- **No CORS** — local Vite development uses a same-origin `/api` proxy for the limited UI integration. Add explicit CORS or keep a same-origin deployment before expanding browser API access.
 
 ---
 
@@ -513,7 +506,7 @@ There is no contract layer to audit. The escrow primitive is a Fiber hold invoic
 3. RUSD channel and UDT invoice lifecycle are unproven.
 4. The dual-hold vault flow and encrypted delivery are unit-tested but have not been run against live Fiber nodes.
 5. Hold, bond, and reconcile decisions exist, but no worker polls invoices or enforces the deadlines.
-6. No auth, sessions, email, file storage, card, KYC, M-Pesa, or dispute implementation.
+6. No rate limiting, CSRF-specific protection, or production audit pipeline. M-Pesa sandbox payout, card checkout, KYC, and mainnet settlement are explicitly post-hackathon and are not in the UI.
 7. The committed migration has not been applied to a live database here; no seed or ledger-writing code exists.
 8. No public deployment, demo video, CI/CD, or E2E suite.
 

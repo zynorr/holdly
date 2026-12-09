@@ -86,7 +86,7 @@ Useful methods:
 | `settle_invoice` | `payment_hash`, `payment_preimage` | Requires the preimage |
 | `cancel_invoice` | `payment_hash` | Releases a held TLC |
 
-Fiber's JSON-RPC server expects `params` to be an **array**. No-argument methods must send `params: []`, not `params: {}`. A typed method sends a single-element array: `params: [{ "payment_hash": "0x…" }]`.
+Fiber's JSON-RPC server expects `params` to be an **array**. `node_info` sends `params: []`, while Fiber v0.10.1's `list_channels` requires an empty parameter object as `params: [{}]`. Typed methods send a single-element array, for example `params: [{ "payment_hash": "0x…" }]`.
 
 `hash_algorithm` selects how `payment_hash` is derived from the preimage: `ckb_hash` (Fiber's default) or `sha256`. Holdly generates `payment_hash = sha256(preimage)`, so every hold invoice must set `"hash_algorithm": "sha256"` (CLI: `--hash-algorithm sha256`). Omitting it makes Fiber expect a `ckb_hash` preimage and settlement fails.
 
@@ -319,6 +319,32 @@ The node config already whitelists RUSD, and the official Fiber v0.10.1 stableco
 | UDT V2 CKB reserve | 181 CKB per side (separate from the RUSD amount) |
 
 The official guide also confirms that Fiber passes UDT amounts through as raw integers and does **not** apply display decimals. `--funding-amount 20` would fund 20 base units, not 20 RUSD.
+
+### Multi-asset integration rules from the official Fiber docs
+
+- The invoice currency remains `Fibt` on testnet for both native CKB and UDT
+  invoices. The asset distinction is the presence of the invoice's `udt_script`
+  attribute; absence means native CKB. The invoice amount is always an integer
+  base-unit quantity: shannons for CKB, the UDT quantity for the configured
+  script.
+- A channel carries its asset in `funding_udt_type_script`. A payment path must
+  have channels for the same asset; `ChannelReady` alone does not prove usable
+  directional liquidity. Applications must also inspect `enabled`, channel
+  state, `is_one_way`/`is_acceptor`, balances, and pending TLC limits.
+- MPP is opt-in with `allow_mpp`; Fiber adds a payment secret and feature
+  attributes to the invoice. Holdly leaves MPP disabled until invoice parsing,
+  payment-secret persistence, and a live split-payment test are implemented.
+- Fiber's `send_payment` supports explicit UDT identity, timeout, fee caps, and
+  `max_parts`; Holdly now exposes these fields in the RPC client, but the vault
+  path still pays an encoded invoice and lets Fiber derive its amount.
+- Payment `fee` is a separate Fiber routing result. It must not be silently
+  added to the invoice's settlement amount or treated as USD without an
+  accounting policy.
+
+The live RUSD hold lifecycle remains unproven. The repository now fails closed
+when an RUSD deal has no configured `FIBER_RUSD_TYPE_SCRIPT`, and reconciliation
+rejects a documented remote invoice asset mismatch instead of silently treating
+it as CKB.
 
 The 2026-11-05 faucet output encodes 20 RUSD as `2,000,000,000` base units in its cell data, independently confirming the documented 8 decimals on-chain. The UI constants use the same scale (`RUSD_DECIMALS = 8`, so 1 USD cent = 1,000,000 base units under the 1 RUSD = 1 USD demo conversion). Keep RUSD settlement marked pending until the UDT lifecycle passes.
 

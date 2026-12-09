@@ -6,9 +6,9 @@
 
 Holdly is a testnet prototype for small cross-border creative projects. A creator turns a deal into a shareable vault link. In the intended flow, the buyer pays a Fiber hold invoice, the creator funds a separate delivery bond, the deliverable stays AES-256-GCM encrypted with the invoice preimage, and the merchant node settles or cancels both holds at the delivery decision.
 
-> **Project status: testnet prototype.** The React UI is an interactive demo backed by mock fixtures. The single-invoice Fiber hold lifecycle has been run manually on CKB testnet, and service modules implement hold invoices, the dual-hold bond policy, reconciliation, and encrypted delivery. Testnet API routes and a polling worker are wired to those modules, but they have not been run against a live database or a live dual-hold. RUSD and the encrypted-delivery flow have **not** been run end-to-end against live Fiber nodes, and the UI is not connected to the API or to Fiber. Card, KYC, M-Pesa, and dispute flows are simulated. Demand has not been validated. No real money moves.
+> **Project status: testnet prototype.** The React UI runs local fixtures plus a live CKB testnet path: creator sessions, API drafts, buyer capability links, vault state, encrypted delivery, buyer approval, disputes, refunds, and operator actions. The CKB dual-hold Fiber flow, Neon-backed API, polling worker, encrypted delivery, release, refund, bond return, and delivery-key reveal have been run end-to-end on CKB testnet. RUSD remains pending because the buyer node has no funded Stable++ RUSD. Card checkout and fiat/mobile-money payout are not implemented; the M-Pesa sandbox is a post-hackathon item and is not present in the UI. Demand has not been validated. No real money moves.
 
-`Testnet only` · `CKB testnet` · `Fiber v0.10.1` · `No Holdly contracts` · `RUSD leg pending` · `Dual-hold flow unproven live`
+`Testnet only` · `CKB testnet` · `Fiber v0.10.1` · `No Holdly contracts` · `CKB dual-hold proven live` · `RUSD pending`
 
 ---
 
@@ -63,11 +63,19 @@ The vault adds a **second** hold invoice for the creator's performance bond. Bot
 - **Link-first, not marketplace-first.** The creator brings the client; Holdly supplies the trust rail.
 - **A performance bond, not just escrow.** The creator has money at risk too. A missed delivery deadline refunds the buyer and pays them the bond. The bond is funded separately and never inflates the checkout total.
 - **Encrypted until settlement.** The deliverable is AES-256-GCM encrypted with the 32-byte Fiber invoice preimage. The invoice commits to `SHA-256(K)`, so the buyer can verify the key before decrypting. This follows Fiber's official encrypted-data tutorial and is implemented in `src/server/delivery/encryptedDelivery.ts`.
-- **Transparent fee model.** 4.5% buyer fee + 3% creator escrow fee + 2% cash-out fee. Total fees are 7.5% of the gross project amount if the creator keeps RUSD, or 9.5% with cash-out. The bond is not a fee.
+- **Transparent fee model.** 4.5% buyer fee + 3% creator escrow fee. Implemented fees total 7.5% of the gross project amount. A 2% cash-out fee is a post-hackathon model only and is not charged or displayed in the UI. The bond is not a fee.
 - **Deadline-bound refund path.** The intended flow returns the buyer's full checkout amount, including the 4.5% client fee, if the hold deadline passes without release. A missed delivery deadline additionally pays the funded bond to the buyer.
 - **No client node or wallet UX in the target product.** The buyer should see a checkout, not channel management. This is a design goal; the current UI is a mock checkout.
 
 ---
+
+## Post-hackathon (not implemented)
+
+These are explicitly deferred and are **not** part of the UI:
+
+- **M-Pesa sandbox payout (Daraja/Safaricom).** Deferred until after the hackathon. The cash-out page, route, receipt lines, and landing-page fee comparison were removed so the UI only shows what is implemented and tested end to end. The internal `CREATOR_CASHOUT_FEE_BPS` constant remains for future modelling only.
+- Card checkout, KYC, and mainnet settlement.
+- Rate limiting, CSRF-specific protection, and a production audit pipeline.
 
 ## Features
 
@@ -77,17 +85,16 @@ The vault adds a **second** hold invoice for the creator's performance bond. Bot
 |---|---|---|
 | Landing page | Read the three-line vault explanation, fee example, bond example, and encrypted-delivery narrative; open the receipt preview. | Real UI; all numbers are demo fixtures. |
 | Demo gallery | Inspect all nine deal states with one fixture per state, including `AWAITING_BOND`. | Real UI; fixtures are mock data. |
-| Creator dashboard | Search, filter by active/closed, toggle an empty state, and open any deal. | Real UI; no auth or database. |
-| Create deal form | Enter scope, client, amount, delivery days, and a 10%/15%/20% bond preset; see validation, fee breakdown, and vault totals recalculate as you type; generate a placeholder link. | Real validation, fee and bond math; no deal is persisted and no invoice is created. |
-| Creator deal detail | Switch between preview states, view the timeline, fund the bond (demo), submit an encrypted delivery, and see the key commitment. | Real UI; state switching is a local preview. |
-| Public deal page | See scope, parties, buyer total, fee breakdown, bond terms, key commitment, and the refund-plus-bond path. | Real UI; fixture data. |
-| Mock checkout | Open the prefilled demo card and confirmation modal; continue to the status screen. | No card network, payment SDK, or Fiber invoice call. |
-| Client status page | Preview every state with `?preview=STATE`; see the payment/bond/review steps, encrypted delivery card, and refund/dispute cards. | Real UI; preview state is a query parameter. |
+| Creator dashboard | Search/filter fixtures plus a live section listing the signed-in creator's API deals. | Real UI; fixtures and live deals are shown separately. |
+| Create deal form | Enter scope, client, amount, and delivery days; signed-in creators persist an API draft with a 15% bond. | Real validation and fee math; live draft creation when signed in. |
+| Creator deal detail | Live payment hold, bond, encrypted delivery, buyer link, and vault polling; preview switcher for fixtures. | Live API for owned deals; fixtures remain preview-only. |
+| Public deal page | See scope, parties, buyer total, fee breakdown, bond terms, and key commitment. | Live API with buyer capability; fixture fallback. |
+| Checkout | Live Fiber hold invoice for API deals; demo card modal for fixtures. | Live testnet checkout or fixture mock; no card network. |
+| Client status page | Live approve/dispute/download actions for API deals; all nine preview states for fixtures. | Live buyer actions or query-parameter preview. |
 | Receipt | View and print a receipt with fee lines, the separate bond line, mock invoice reference, and mock transaction hash. | Real UI; no payment was created. |
-| Cash-out preview | Enter a mock Kenyan phone number and see the 3% escrow + 2% cash-out math. | No M-Pesa transaction. |
-| Admin inspector | Inspect the mock payment and bond invoice states, held-TLC expiry, and audit log for each fixture. | Static table; no Fiber RPC or database. || Responsive sweep | Run the headless 375/768/1440 check across all routes. | Real browser check; requires Chrome or Edge. |
+| Admin console | Inspect fixtures and run live operator actions (release, refund, seize, bond payout, dispute resolution) with the operator token. | Live API calls; token stays in the tab. |
 
-### Implemented logic and API seams (UI still mock-only)
+### Implemented logic and API seams (UI integration in progress)
 
 | Module | What it does | Tests |
 |---|---|---|
@@ -109,15 +116,22 @@ The Express API is a testnet scaffold with vault routes wired to the service lay
 - `GET /api/public/deals/:publicId` is a Prisma-backed deal lookup.
 - `GET /api/deals/:publicId/vault` projects the vault state; it never returns a preimage.
 - `GET /api/deals/:publicId/vault/delivery-key` returns the 32-byte key only after `RELEASED`. It is unauthenticated in this prototype, so the deal link acts as the capability; treat it as testnet-only.
-- `POST /api/deals/:publicId/vault/payment-hold` creates the commitment-first payment hold from the creator's `SHA-256(K)`.
-- `POST /api/deals/:publicId/vault/bond-hold` creates the creator's separate bond hold after the payment is received.
-- `POST /api/deals/:publicId/vault/delivery` verifies `SHA-256(K)` and stores the key encrypted at rest.
+- `POST /api/deals/:publicId/vault/payment-hold` creates the commitment-first payment hold from the creator's `SHA-256(K)`; it requires the owning creator session or bearer token. The creator UI generates `K` in the browser, shows it once, and shares the resulting Fiber invoice.
+- `POST /api/deals/:publicId/vault/bond-hold` creates the creator's separate bond hold after the payment is received; it requires the owning creator. The creator UI shows the bond terms, issues the invoice, and polls until `FUNDS_LOCKED`.
+- `POST /api/deals/:publicId/vault/delivery` verifies `SHA-256(K)` and stores the key encrypted at rest; it requires the owning creator. The API accepts one delivery per deal (no replacement), requires ciphertext when artifact storage is configured, and caps plaintext/ciphertext at 10 MiB.
+- Buyer-capability actions: `POST /vault/approve` releases the payment and reveals the key; `POST /vault/dispute` keeps funds locked. Only the operator can resolve a dispute, by release or refund.
+- `/admin` is a live operator console: enter `VAULT_OPERATOR_TOKEN` and a deal public ID to release, refund, seize a bond, pay a seized bond to the buyer, or resolve a dispute. Refund and seizure are idempotent; bond payout retries leave the bond `SEIZED` until Fiber reports success.
+- Mutations accept an `Idempotency-Key` header. A repeated key with the same method/path/body replays the stored response; the same key with a different body returns `409 IDEMPOTENCY_CONFLICT`; a concurrent duplicate is blocked while the first request runs.
+- One delivery per deal is enforced by a unique database index; a duplicate insert maps to `409` instead of creating a second record.
+- `POST /api/deals` creates a validated CKB deal with `Authorization: Bearer <CREATOR_API_TOKEN>`; the server maps that token to `CREATOR_API_USER_ID`, and the deal row plus `CREATED` event commit atomically.
 - `POST /api/deals/:publicId/vault/{release,refund,seize,bond-payout}` are operator-only and require `VAULT_OPERATOR_TOKEN` in the `x-holdly-operator-token` header; they stay disabled when it is unset.
+- `npm run demo:prepare` creates a fresh CKB happy-path deal and stores its public ID plus delivery key in the ignored `.holdly-live-demo.env`; `npm run demo:live` consumes that file without printing the key.
 - `npm run worker:reconcile` runs the polling reconcile worker (`RECONCILE_INTERVAL_MS`, default 30s).
+- `npm run testnet:pay -- --deal <PUBLIC_ID> --role payment|bond` pays a hold invoice from the local buyer Fiber node and runs one reconcile pass. See [`docs/testnet-runbook.md`](docs/testnet-runbook.md) for the full live walkthrough.
 - The Prisma schema defines users, creator profiles, deals, Fiber invoices, preimages, deliveries, disputes, ledger entries, deal events, audit events, jobs, and idempotency keys.
 - The Fiber JSON-RPC health check calls `node_info`.
 
-There is still **no** `POST /api/deals`, no user auth beyond the operator token, and no frontend call to the API. With no PostgreSQL, `/api/health` returns `degraded` and every deal route fails at the database read. None of the vault routes or the worker has been executed against a live database or a live dual-hold; their tests use in-memory persistence and a fake Fiber gateway. `src/server/deals/dealsService.ts` contains an unused `createDealDraft` helper for a future create route; no route calls it.
+- Browser creator authentication uses `POST /api/auth/login` with scrypt password hashes and revocable, hashed session records delivered through an httpOnly cookie. `POST /api/deals` and encrypted delivery accept that session; the bearer `CREATOR_API_TOKEN` remains only as a server-side automation fallback. Buyer access uses a capability token in the link fragment, and mutations accept an `Idempotency-Key`. Rate limiting, CSRF-specific protection, and a production audit pipeline are still missing. Without PostgreSQL, `/api/health` returns `degraded` and live deal routes fail at the database read.
 
 ### Proven on CKB testnet (manual spike)
 
@@ -136,7 +150,7 @@ Full commands, addresses, channel outpoint, and the RUSD blocker are in [`docs/f
 
 - Card payments and card-network settlement.
 - KYC/AML checks.
-- M-Pesa B2C disbursement.
+- M-Pesa B2C disbursement (post-hackathon; removed from the UI).
 - Dispute review and admin resolution.
 - Auth, sessions, email delivery, and file uploads.
 - FX conversion; the demo uses `1 RUSD = 1 USD`.
@@ -200,7 +214,7 @@ Mock checkout modal ──► Client status preview (?preview=FUNDS_LOCKED)
 Preview state switcher ──► DELIVERED / DISPUTED / RELEASED / REFUNDED / EXPIRED
         │
         ▼
-Receipt + mock cash-out previews
+Receipt preview
 ```
 
 Every arrow above is local React state or a URL query parameter. The demo makes no API or Fiber RPC requests.
@@ -270,7 +284,7 @@ flowchart LR
   API -.->|"invoice RPC (wired, unproven)"| MN
 ```
 
-The UI is a self-contained mock. The API is a testnet scaffold with wired vault routes. The Fiber nodes are a separate manual spike. Dashed edges are not proven integration paths, and the UI never calls the API.
+The UI is primarily a self-contained mock. The API is a testnet scaffold with wired vault routes, and the UI's limited draft-creation/public-lookup seam is opt-in and testnet-only. The Fiber nodes are a separate manual spike. Dashed edges are not proven integration paths.
 
 See [`docs/architecture.md`](docs/architecture.md) for components, data flow, state transitions, and security boundaries.
 
@@ -286,10 +300,9 @@ All fees apply to the gross project amount. At $750:
 | Buyer fee (4.5%) | $33.75 |
 | Creator escrow fee (3.0%) | $22.50 |
 | Creator net after escrow | $727.50 |
-| Mock M-Pesa cash-out fee (2.0%) | $15.00 |
-| Creator net after cash-out | $712.50 |
-| Total fees with cash-out | $71.25 (9.5% of gross) |
-| Total fees keeping RUSD | $56.25 (7.5% of gross) |
+| Total fees | $56.25 (7.5% of gross) |
+
+The 2% cash-out fee and the 9.5% all-in figure are **post-hackathon** model values. They are not charged, implemented, or shown in the UI.
 
 The 15% delivery bond on the same $750 deal is **$112.50**, funded by the creator in a separate hold. The buyer still pays **$783.75**; the bond is not added to that total. If the creator misses the delivery deadline, the buyer receives **$783.75 + $112.50 = $896.25** in total (payment refund plus seized bond).
 
@@ -413,9 +426,9 @@ If you prefer a disposable schema instead of applying the migration:
 npx prisma db push
 ```
 
-There is no seed script. The frontend does not read from the database, and there is no `POST /api/deals` route, so the public-deal endpoint returns `404` until a deal is inserted manually.
+Use `npm run db:seed` for the stable CKB demo row or `npm run demo:prepare` for a fresh CKB happy-path row. The frontend does not read from the database; API clients can also use `POST /api/deals` with `Authorization: Bearer <CREATOR_API_TOKEN>`. The public-deal endpoint returns `404` until a deal exists.
 
-**Verification note:** no PostgreSQL instance was available in the development environment used for this repository. The migration was generated and validated offline (`prisma validate`, `prisma migrate diff`), but `migrate dev`/`migrate deploy` were not run end to end here.
+**Verification note:** the configured Neon PostgreSQL database and both Fiber testnet nodes have been validated with `npm run check:environment`, and the CKB migration plus dual-hold live demo completed end to end. A new environment still requires `npm run db:migrate` before seeding or running the API.
 
 ### 6. Run the Fiber spike (optional, testnet only)
 
@@ -442,16 +455,15 @@ The sweep requires a running UI and Chrome/Edge. It writes screenshots to the OS
 | Route | Purpose |
 |---|---|
 | `/` | Landing page and fee explainer |
-| `/login` | Static mock creator sign-in |
+| `/login` | Creator session sign-in |
 | `/dashboard` | Creator dashboard with 9 mock deals |
-| `/deals/new` | Create-deal form and fee preview |
-| `/deals/:id` | Creator deal detail and preview state switcher |
-| `/deals/:id/receipt` | Printable demo receipt |
-| `/deals/:id/cashout` | Mock M-Pesa cash-out preview |
-| `/d/:token` | Public client deal page |
-| `/d/:token/pay` | Mock card checkout |
-| `/d/:token/status` | Client status with `?preview=STATE` |
-| `/admin` | Static admin / Fiber invoice inspector |
+| `/deals/new` | Create-deal form; API draft when signed in |
+| `/deals/:id` | Creator deal detail, payment/bond/delivery, buyer link |
+| `/deals/:id/receipt` | Printable receipt |
+| `/d/:token` | Public client deal page with buyer capability |
+| `/d/:token/pay` | Live testnet checkout (API) or mock fixture checkout |
+| `/d/:token/status` | Live buyer status or fixture preview with `?preview=STATE` |
+| `/admin` | Live operator console and fixture inspector |
 | `/demo` | All 9 states, `noindex` |
 
 ---
@@ -469,7 +481,17 @@ The sweep requires a running UI and Chrome/Edge. It writes screenshots to the OS
 | `FIBER_RPC_URL` | No | `http://127.0.0.1:8237` | Merchant/escrow Fiber JSON-RPC endpoint used by the health check. |
 | `FIBER_BUYER_RUSD_ADDRESS` | No | — | Reserved for the Fiber integration; not read by the current UI. |
 | `FIBER_MERCHANT_RUSD_ADDRESS` | No | — | Reserved for the Fiber integration; not read by the current UI. |
+| `DELIVERY_STORAGE_DRIVER` | No | `filesystem` | `filesystem` for local/testnet; production requires `s3`. |
+| `DELIVERY_STORAGE_DIR` | No | `./.holdly-deliveries` | Local encrypted artifact directory. |
+| `DELIVERY_S3_ENDPOINT` | With `s3` | — | S3-compatible endpoint for private delivery artifacts. |
+| `DELIVERY_S3_REGION` | With `s3` | `us-east-1` | Provider signing region. |
+| `DELIVERY_S3_BUCKET` | With `s3` | — | Private bucket name. |
+| `DELIVERY_S3_ACCESS_KEY_ID` | With `s3` | — | API service object-storage identity. |
+| `DELIVERY_S3_SECRET_ACCESS_KEY` | With `s3` | — | API service object-storage secret. |
+| `DELIVERY_S3_FORCE_PATH_STYLE` | No | `true` | Set `false` for virtual-hosted S3 endpoints. |
 | `LOG_LEVEL` | No | `info` | Pino log level. |
+| `SESSION_TTL_HOURS` | No | `168` | Creator session lifetime; sessions are hashed in PostgreSQL. |
+| `DEMO_CREATOR_PASSWORD` | No | `holdly-demo-password` | Password assigned to the seeded demo creator; testnet only. |
 
 Notes:
 
@@ -477,6 +499,9 @@ Notes:
 - The API health check reports `fiber: "down"` when no node is listening at `FIBER_RPC_URL`.
 - `DATABASE_URL` is optional for the mock UI but required for `GET /api/public/deals/:publicId` to succeed.
 - The Fiber spike uses its own local `.env.local` under `scripts/fiber-spike/`; it is not the app's `.env`.
+- `npm run check:testnet` and `GET /api/ready` verify the full testnet contract (PostgreSQL, Fiber, artifact storage, preimage key, creator auth, operator auth) without printing secret values.
+- Live buyer links carry a capability token in the URL fragment (`#k=…`). Only its SHA-256 hash is stored; rotating the link invalidates the previous one, and a public ID alone cannot read deal state or files.
+- Production encrypted artifacts use a private S3-compatible bucket; the API signs object requests server-side and never exposes storage credentials to the browser.
 
 ---
 
@@ -586,9 +611,9 @@ node scripts/ui-sweep.mjs http://localhost:3003
 | `src/server/fiber/holdInvoice.test.ts` | 14 | Create with `Fibt` + `sha256` + RUSD script, final-delta bounds, encrypted-only storage, settle polling, `SETTLEMENT_PENDING`, idempotent Paid/Cancelled, TLC expiry |
 | `src/server/deals/vaultService.test.ts` | 14 | Commitment-first payment hold, bond funding policy, encrypted delivery, release/refund, two-leg seizure, projection without preimages |
 | `src/server/deals/reconcileWorker.test.ts` | 7 | Bond request, dual-hold lock, missed-deadline seizure, release, missing/premature-bond alerts, no-invoice no-op |
-| **Total** | **150** | |
+| **Total** | **162** | |
 
-With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 150 passing tests across 12 files. The vault service and worker tests use an in-memory repository and a fake Fiber gateway; they do not prove PostgreSQL or live-node behavior.
+With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 162 passing tests across 13 files. The vault service and worker tests use an in-memory repository and a fake Fiber gateway; the separate CKB live-demo run verifies PostgreSQL and live-node behavior.
 
 ### UI sweep
 
@@ -602,13 +627,20 @@ With Node `v24.20.0` and npm `11.19.0`, the unit suite reports 150 passing tests
 
 It also writes full-page screenshots to the OS temp folder. The sweep reports 60/60 checks against the local demo.
 
-### Vault API and worker (wired, not live-run)
+### Vault API and worker (verified on CKB testnet)
 
-The API routes and worker are implemented, but the UI is still mock-only and nothing has run against PostgreSQL or a live dual-hold:
+The API routes and worker are implemented and have been exercised against Neon PostgreSQL and live CKB Fiber nodes. The UI remains mock-only:
 
 ```bash
 npm run start:server        # /api/health + public deal + vault routes
 npm run worker:reconcile    # polling reconcile worker
+```
+
+For a fresh, idempotent CKB happy-path run:
+
+```bash
+npm run demo:prepare        # creates a fresh CKB deal and writes an ignored local key file
+npm run demo:live           # payment hold, bond hold, encrypted delivery, release, key verification
 ```
 
 Set `PREIMAGE_ENCRYPTION_KEY` (32 bytes, hex or base64) before any settle/cancel path and `VAULT_OPERATOR_TOKEN` before the operator routes. A missing operator token disables release/refund/seize/payout with `403`. The payment-hold, bond-hold, and delivery routes are unauthenticated creator/buyer seams; do not expose them publicly as-is.
@@ -625,13 +657,13 @@ Set `PREIMAGE_ENCRYPTION_KEY` (32 bytes, hex or base64) before any settle/cancel
 
 | Gap | Detail | Status |
 |---|---|---|
-| Dual-hold flow unproven live | The payment hold has been proven on testnet, but no run has funded a payment hold **and** a bond hold in sequence. The state machine and reconcile worker are unit-tested only. | **Open.** Do not claim a live vault demo. |
-| Encrypted delivery unproven live | AES-256-GCM and the manifest schema are tested, but no Fiber-settled key reveal or uploaded ciphertext has completed end to end. | **Open.** Keep the encrypted-delivery demo labeled as a UI preview. |
+| CKB dual-hold flow | Payment hold and separate bond hold were funded in sequence against Neon PostgreSQL and live Fiber nodes; reconciliation reached `FUNDS_LOCKED`. | **Proven on CKB testnet.** |
+| CKB encrypted delivery and release | AES-256-GCM delivery, operator release, payment settlement, bond return, and delivery-key reveal were completed end to end. | **Proven on CKB testnet.** |
 | Bond seizure payout is not atomic | Seizure settles the bond to the merchant node; paying the buyer is a separate Fiber payment. A failure between the two leaves funds at the merchant node. | Documented limitation; operator reconciliation required. |
-| Unused service helpers | `createDealDraft` and `computeDealDeadline` exist in `dealsService.ts`, but no route calls them. | Document as scaffold or remove in a code change. |
+| Bounded creator authentication | `POST /api/deals` accepts one configured Bearer token mapped to `CREATOR_API_USER_ID`; browser sessions and multi-user auth are not implemented. | Testnet-only; replace with full auth before exposure. |
 | Prisma advisories | `npm audit` reports 4 high-severity issues in Prisma 6 dev tooling. The suggested fix is a Prisma 7 major upgrade. | Deferred to avoid breaking the pinned Prisma 6 client. |
 | Unproven RUSD leg | The UI uses 8-decimal RUSD base units, but no RUSD channel or UDT invoice has passed on testnet. | **Open.** Keep the RUSD settlement disclaimer until the lifecycle is repeated with RUSD. |
-| Unrun migration | The initial migration is committed and schema-validated, but it has not been applied to a live PostgreSQL instance here. | **Open** until a database is available. |
+| Migration deployment | The committed migrations are applied to the configured Neon testnet database and exercised by the live CKB run. | **Proven on the configured testnet database.** |
 
 ---
 

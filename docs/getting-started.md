@@ -78,7 +78,7 @@ npm run dev -- --port 3003
 
 Open <http://localhost:3003/>. The fastest way to see every lifecycle state is <http://localhost:3003/demo>.
 
-The UI makes **no API calls**. You can stop here.
+The UI loads local fixtures by default and switches to live API data after a creator signs in at `/login`. Without a session or configured token, the complete mock experience remains available.
 
 ### Useful routes
 
@@ -87,7 +87,7 @@ The UI makes **no API calls**. You can stop here.
 | `/` | Pitch, three-line vault hero, fee and bond example |
 | `/demo` | All nine states; `noindex` |
 | `/dashboard` | Creator dashboard, filters, empty state |
-| `/deals/new` | Validation, live fee math, bond presets and vault totals |
+| `/deals/new` | Validation, live fee math, and API-backed draft creation when a creator session is active |
 | `/deals/deal-longway` | A `FUNDS_LOCKED` creator view with a funded bond |
 | `/d/tok-fjord-await` | Public deal page, buyer total, bond terms, key commitment |
 | `/d/tok-fjord-await/pay` | Mock checkout; routes to `AWAITING_BOND` |
@@ -106,12 +106,18 @@ Start from the same `.env`:
 NODE_ENV=development
 PORT=3002
 VITE_APP_URL=http://localhost:3003
+VITE_API_BASE_URL=
+VITE_CREATOR_API_TOKEN=
 DATABASE_URL=postgresql://holdly:change-me@localhost:5432/holdly?schema=public
 FIBER_RPC_URL=http://127.0.0.1:8237
+DELIVERY_STORAGE_DRIVER=filesystem
+DELIVERY_STORAGE_DIR=./.holdly-deliveries
 LOG_LEVEL=info
 ```
 
 `VITE_APP_URL` is read only by the frontend at build time. The API does not require it, and there is no server `APP_URL` variable.
+
+Creator access uses the session cookie from `/login` (or `POST /api/auth/login`). `VITE_CREATOR_API_TOKEN` is optional and only a fallback for cookie-less testnet builds; never expose it in a production bundle. Leave `VITE_API_BASE_URL` empty when using the Vite dev proxy to `http://127.0.0.1:3002`.
 
 ### Create the database
 
@@ -139,9 +145,9 @@ npx prisma db push
 
 `db push` is fine for a throwaway demo database. It is not a substitute for a reviewed migration in production.
 
-There is no seed script. The only database-backed route is `GET /api/public/deals/:publicId`, and there is no `POST /api/deals`, so the route returns `404` until a deal row is inserted manually.
+Use `npm run db:seed` to create the stable CKB demo row, `npm run demo:prepare` to create a fresh CKB happy-path row with a private delivery key, or `POST /api/deals` with `Authorization: Bearer <CREATOR_API_TOKEN>` to create a validated API deal. Set `CREATOR_API_USER_ID` to the creator UUID that token may act for; the same Bearer token is required when submitting encrypted delivery. The public-deal route returns `404` until a deal exists.
 
-**Verification note:** no PostgreSQL instance was available in the development environment used for this repository. The migration was generated and schema-validated offline (`prisma validate`, `prisma migrate diff`), but the database steps above were not run end to end here.
+**Verification note:** the configured Neon PostgreSQL database and both Fiber testnet nodes have been validated with `npm run check:environment`, and the CKB migration plus dual-hold live demo have completed end to end. A new environment still requires `npm run db:migrate` before seeding or running the API.
 
 ### Start the API
 
