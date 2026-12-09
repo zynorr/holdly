@@ -108,6 +108,7 @@ The Express API is a testnet scaffold with vault routes wired to the service lay
 - `GET /api/health` reports `app`, `db`, and `fiber` checks.
 - `GET /api/public/deals/:publicId` is a Prisma-backed deal lookup.
 - `GET /api/deals/:publicId/vault` projects the vault state; it never returns a preimage.
+- `GET /api/deals/:publicId/vault/delivery-key` returns the 32-byte key only after `RELEASED`. It is unauthenticated in this prototype, so the deal link acts as the capability; treat it as testnet-only.
 - `POST /api/deals/:publicId/vault/payment-hold` creates the commitment-first payment hold from the creator's `SHA-256(K)`.
 - `POST /api/deals/:publicId/vault/bond-hold` creates the creator's separate bond hold after the payment is received.
 - `POST /api/deals/:publicId/vault/delivery` verifies `SHA-256(K)` and stores the key encrypted at rest.

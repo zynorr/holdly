@@ -11,7 +11,12 @@ import {
   type FiberGateway,
   type PreimageEncryptionConfig,
 } from '../fiber/holdInvoice';
-import { encryptPreimage } from '../fiber/preimage';
+import {
+  decryptPreimage,
+  encryptPreimage,
+  sha256PaymentHash,
+  toHexPrefixed,
+} from '../fiber/preimage';
 import { computeBondPolicy } from './bondPolicy';
 import { computeHoldPolicy } from './holdPolicy';
 
@@ -184,6 +189,11 @@ export interface VaultProjection {
   } | null;
 }
 
+export interface DeliveryKeyProjection {
+  /** 0x-prefixed 32-byte Fiber preimage; only returned after RELEASED. */
+  deliveryKey: string;
+}
+
 export interface IssuePaymentHoldInput {
   deliveryKeyCommitment: string;
 }
@@ -265,6 +275,7 @@ export interface VaultService {
   refund(publicId: string): Promise<VaultProjection>;
   seizeBond(publicId: string): Promise<VaultProjection>;
   payBondToBuyer(publicId: string, buyerInvoice: string): Promise<VaultProjection>;
+  revealDeliveryKey(publicId: string): Promise<DeliveryKeyProjection>;
   getVault(publicId: string): Promise<VaultProjection>;
 }
 
@@ -763,6 +774,32 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
     return toVaultProjection(await requireDeal(publicId));
   }
 
+  /**
+   * Releases the decryption key to the buyer only after settlement. The key
+   * is the Fiber preimage; it must never appear in the general projection.
+   */
+  async function revealDeliveryKey(publicId: string): Promise<DeliveryKeyProjection> {
+    const deal = await requireDeal(publicId);
+    if (deal.status !== 'RELEASED' || deal.deliveryKeyStatus !== 'REVEALED') {
+      throw invalidState('the delivery key is released only after settlement');
+    }
+    const payment = invoiceOf(deal, 'PAYMENT');
+    if (!payment || payment.state !== 'PAID' || !payment.encryptedPreimage) {
+      throw invalidState('the settled payment hold has no stored key');
+    }
+
+    let key: Buffer;
+    try {
+      key = decryptPreimage(payment.encryptedPreimage, deps.encryption.key);
+    } catch (error) {
+      throw new AppError('INTERNAL', 'stored delivery key could not be decrypted', 500, error);
+    }
+    if (sha256PaymentHash(key).toLowerCase() !== payment.paymentHash.toLowerCase()) {
+      throw new AppError('INTERNAL', 'stored delivery key does not match the payment hash', 500);
+    }
+    return { deliveryKey: toHexPrefixed(key) };
+  }
+
   async function getVault(publicId: string): Promise<VaultProjection> {
     return toVaultProjection(await requireDeal(publicId));
   }
@@ -775,6 +812,7 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
     refund,
     seizeBond,
     payBondToBuyer,
+    revealDeliveryKey,
     getVault,
   };
 }

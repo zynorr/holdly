@@ -95,6 +95,20 @@ export function createVaultRouter() {
     }),
   );
 
+  router.get(
+    '/deals/:publicId/vault/delivery-key',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { publicId } = parse(publicIdParam, req.params, 'publicId');
+        const projection = await service().revealDeliveryKey(publicId);
+        res.setHeader('Cache-Control', 'no-store');
+        res.json(projection);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
   router.post(
     '/deals/:publicId/vault/payment-hold',
     route(async (req) => {

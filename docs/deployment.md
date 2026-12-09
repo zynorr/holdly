@@ -262,6 +262,7 @@ There is no seed script. The frontend does not read the database. The database-b
 ```text
 GET  /api/public/deals/:publicId
 GET  /api/deals/:publicId/vault
+GET  /api/deals/:publicId/vault/delivery-key   (after RELEASED; unauthenticated)
 POST /api/deals/:publicId/vault/payment-hold
 POST /api/deals/:publicId/vault/bond-hold
 POST /api/deals/:publicId/vault/delivery

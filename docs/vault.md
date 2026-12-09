@@ -165,6 +165,8 @@ Implementation: `src/server/delivery/encryptedDelivery.ts` and `src/server/fiber
 3. The bond hold is cancelled/returned to the creator.
 4. The buyer receives `K`, verifies `SHA-256(K)` against the invoice, decrypts the ciphertext, verifies the ciphertext hash, and finally verifies the plaintext hash and size.
 
+   `GET /api/deals/:publicId/vault/delivery-key` returns `K` only when the deal is `RELEASED` and the payment is `PAID`. It is unauthenticated in this prototype, so the deal link is the capability; production needs buyer auth before exposing it.
+
 ### Rejection rules
 
 The delivery is rejected if:
@@ -267,7 +269,7 @@ The pure decision layer covers these cases in `src/server/deals/reconcile.test.t
 - Encrypted preimage storage helper and SHA-256 payment hash.
 - Fiber hold-invoice service for create/settle/cancel/inspect.
 - Prisma schema, initial migration, and a Prisma repository adapter.
-- Vault API routes: commitment-first payment hold, bond hold, encrypted delivery, release/refund/seize/payout, read projection.
+- Vault API routes: commitment-first payment hold, bond hold, encrypted delivery, release/refund/seize/payout, read projection, and post-settlement delivery-key reveal.
 - Polling reconcile worker with a two-leg seizure and `ADMIN_ALERT` events.
 - UI surfaces: bond panel, encrypted delivery card, four-step custody story, `AWAITING_BOND` fixtures.
 

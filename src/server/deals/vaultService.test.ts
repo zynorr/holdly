@@ -240,6 +240,18 @@ describe('vaultService release and refund', () => {
     expect(repo.ledger.map((entry) => entry.type)).toEqual(['CREATOR_PAYABLE', 'BOND_RETURN']);
   });
 
+  it('reveals the delivery key only after settlement', async () => {
+    const { service } = seedDelivered();
+
+    await expect(service.revealDeliveryKey('DONE')).rejects.toMatchObject({
+      code: 'INVALID_STATE',
+    });
+
+    await service.release('DONE');
+    const revealed = await service.revealDeliveryKey('DONE');
+    expect(revealed.deliveryKey).toBe(KEY_HEX);
+  });
+
   it('refuses release before delivery', async () => {
     const { repo, service } = setup();
     repo.seedDeal({ publicId: 'EARLY', status: 'FUNDS_LOCKED' });
