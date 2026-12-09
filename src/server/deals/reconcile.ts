@@ -126,8 +126,8 @@ export function decideReconcileAction(input: ReconcileInput): ReconcileResult {
     }
 
     case 'PAID': {
-      // Fiber says Paid: the app must reach RELEASED. Auto-release is only
-      // modeled from DELIVERED (buyer-approved or review-window auto-release).
+      // Fiber says Paid: the app must reach RELEASED. This branch is reached
+      // after a buyer approval (or an operator release), not by a timer.
       if (input.dealState === 'DELIVERED') {
         const rule = allowedSystemTransition('DELIVERED', 'RELEASED');
         if (rule) {
