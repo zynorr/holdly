@@ -1,6 +1,6 @@
 # Holdly Vault design
 
-> **Status:** implemented and unit-tested in the service layer, and **wired** to testnet API routes and a polling reconcile worker (`src/server/deals/vaultService.ts`, `vaultRouter.ts`, `reconcileWorker.ts`, `prismaVaultRepository.ts`). The UI still renders mock fixtures and never calls the API. No route or worker has been executed against a live PostgreSQL database or a live dual-hold; the service/worker tests use an in-memory repository and a fake Fiber gateway. Testnet only. No real money moves.
+> **Status:** implemented, wired to the API and reconcile worker, and exercised end to end on CKB testnet (deal `19BCJTBJV7ZS`: dual holds → encrypted delivery → release → key reveal → buyer decrypt). RUSD, live bond seizure payout, and automatic review-window release remain unproven. Testnet only; no real money.
 
 Holdly Vault is the product direction behind the demo: a **bonded, encrypted-delivery escrow** for small cross-border creative work. It is not a generic "hold an invoice" escrow. The buyer's payment is held, the creator posts a separate performance bond, and the deliverable remains encrypted until the payment settles.
 
@@ -179,7 +179,7 @@ The delivery is rejected if:
 - GCM authentication fails (tamper or wrong key);
 - the manifest schema is malformed or has unknown fields.
 
-These checks are unit-tested. They do not yet run inside a live upload/download route.
+These checks run in the live delivery and buyer-download routes and are covered by unit tests. The browser and server use the same manifest rules.
 
 ---
 
@@ -253,46 +253,46 @@ The initial migration is at `prisma/migrations/20261209000000_init/migration.sql
 | Key does not hash to the payment hash | Reject the delivery; keep funds and bond unchanged. |
 | Ciphertext/plaintext mismatch | Reject the delivery; do not reveal the key. |
 
-The pure decision layer covers these cases in `src/server/deals/reconcile.test.ts` (28 tests), and the executor is covered in `src/server/deals/vaultService.test.ts` (14) and `src/server/deals/reconcileWorker.test.ts` (7) with an in-memory repository and a fake Fiber gateway. Persistence is implemented in `prismaVaultRepository.ts` but has not been run against PostgreSQL. Alert *delivery* (email, pager, queue) is not built; `ADMIN_ALERT` only writes a `DealEvent`.
+The pure decision layer is covered by `reconcile.test.ts`; the executor by `vaultService.test.ts`; the worker by `reconcileWorker.test.ts`. Persistence is implemented in `prismaVaultRepository.ts` and was exercised against Neon PostgreSQL in the live run. Alert *delivery* (email, pager, queue) is not built; `ADMIN_ALERT` only writes a `DealEvent`.
 
 ---
 
 ## 10. What is real, what is not
 
-**Implemented and unit-tested**
+**Implemented and exercised**
 
 - Bond presets and integer-cent vault math.
 - Bond funding policy with a capped 24-hour window.
-- State machine transitions for the dual-hold flow.
-- Reconcile decisions for funding, release, return, seizure, refund, and alerts.
-- AES-256-GCM delivery encryption, manifest schema, and commitment verification.
-- Encrypted preimage storage helper and SHA-256 payment hash.
-- Fiber hold-invoice service for create/settle/cancel/inspect.
-- Prisma schema, initial migration, and a Prisma repository adapter.
-- Vault API routes: commitment-first payment hold, bond hold, encrypted delivery, release/refund/seize/payout, read projection, and post-settlement delivery-key reveal.
-- Polling reconcile worker with a two-leg seizure and `ADMIN_ALERT` events.
-- UI surfaces: bond panel, encrypted delivery card, four-step custody story, `AWAITING_BOND` fixtures.
+- Dual-hold state machine and reconcile decisions (funding, release, return, seizure, refund, alerts).
+- Commitment-first payment hold, bond hold, and dual-hold transition to `FUNDS_LOCKED`.
+- AES-256-GCM delivery encryption, manifest validation, one delivery per deal, private artifact storage.
+- Release, key reveal, buyer artifact download/decrypt verification.
+- Refund path, verified live.
+- Buyer dispute + operator resolution.
+- Idempotency keys and one-delivery unique index.
+- Prisma schema/migrations and live Neon persistence.
 
-**Not proven or not built**
+**Implemented but not proven live**
 
-- A live dual-hold run on Fiber testnet.
-- A live encrypted-delivery round trip tied to invoice settlement.
-- Any route or worker run against a live PostgreSQL database.
-- Alert delivery (email, pager, queue) and user auth on the buyer/creator routes.
-- A live bond seizure payout to the buyer.
-- RUSD funding and the RUSD UDT invoice lifecycle.
-- Card, KYC, M-Pesa, disputes, auth, and file storage.
-- CCH-based post-release payout. CCH remains a gated stretch: it requires LND infrastructure, and it is unverified whether CCH can pay a Fiber hold invoice on the outgoing leg or support the intended deadline plus review window. It is not part of the escrow core.
+- Bond seizure and the separate buyer payout.
+- S3 artifact storage against a real bucket.
+- RUSD funding and the RUSD UDT lifecycle.
+- Automatic release after the 48-hour review window (not implemented).
+
+**Not built**
+
+- Card, KYC, M-Pesa, email notifications, rate limiting, CSRF middleware, audit-event writer, hosted-LSP wallets.
+- CCH-based post-release payout (gated; not part of escrow core).
 
 ---
 
 ## 11. Open questions
 
-1. Can the buyer's node pay a second hold invoice (the bond is paid by the creator, so this may need a creator node) in the same topology without new channel liquidity?
+1. Can the buyer's node pay a second hold invoice (the bond is paid by the creator) in the same topology without new channel liquidity? The live run paid both from the test buyer node.
 2. What is the exact Fiber behavior when two hold invoices with different payment hashes are live on the same channel and one is cancelled?
-3. How should the app handle a bond hold whose TLC expiry is earlier than the payment TLC expiry? The current policy caps the funding window but does not prove the two TLC expiries align.
-4. Does Fiber expose a reliable event stream for invoice state changes, or must the worker poll?
-5. What evidence standard should an admin apply in a dispute, and how is it recorded?
-6. Can CCH pay a Fiber hold invoice, and what are its time-lock bounds? Unverified; gated.
+3. How should the app handle a bond hold whose TLC expiry is earlier than the payment TLC expiry? The policy caps the funding window but does not prove alignment.
+4. Does Fiber expose a reliable event stream, or must the worker keep polling?
+5. What evidence standard should an operator apply in a dispute, and how is it recorded?
+6. Can CCH pay a Fiber hold invoice, and within what time-lock bounds? Unverified.
 
-Until these are answered with live tests, Holdly Vault remains a testnet design with a working demo surface, not a production escrow service.
+Until these are answered with live tests, Holdly Vault remains a working testnet prototype, not a production escrow service.

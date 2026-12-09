@@ -1,0 +1,90 @@
+# API reference
+
+Base URL: same origin as the UI (`/api`). The Vite dev server proxies `/api` to `http://127.0.0.1:3002`.
+
+All mutation routes accept an optional `Idempotency-Key` header (8–200 chars, `[A-Za-z0-9:_-]`). Repeating the same key + method/path/body returns the stored response; a different request with the same key returns `409`.
+
+Errors use:
+
+```json
+{ "error": { "code": "VALIDATION_ERROR", "message": "…", "requestId": "…" } }
+```
+
+Codes: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `INVALID_STATE` 409, `IDEMPOTENCY_CONFLICT` 409, `RATE_LIMITED` (reserved), `FIBER_UNAVAILABLE` 502, `SETTLEMENT_PENDING` 409, `INTERNAL` 500.
+
+## Health and readiness
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/health` | none | Process liveness + DB/Fiber status; may be `degraded` |
+| GET | `/api/ready` | none | Strict testnet contract; `200` only when every check passes, else `503` |
+
+## Auth (creator)
+
+| Method | Path | Auth | Body | Notes |
+|---|---|---|---|---|
+| POST | `/api/auth/login` | none | `{ email, password }` | scrypt verification; sets httpOnly `holdly_session` |
+| GET | `/api/auth/session` | cookie | — | `{ creator }` or `401` |
+| POST | `/api/auth/logout` | cookie | — | Revokes the session, clears cookie, `204` |
+
+## Deals
+
+| Method | Path | Auth | Body | Notes |
+|---|---|---|---|---|
+| GET | `/api/deals` | creator session/bearer | — | Creator's deals, newest first; no buyer-token hash |
+| POST | `/api/deals` | creator session/bearer | `{ title, description, clientName, clientEmail, amountUsd, deliveryDays }` | Creates `DRAFT` with a **15% bond**; returns one-time `buyerToken` |
+| POST | `/api/deals/:publicId/buyer-token` | owning creator | — | Rotates buyer capability; previous link invalid |
+| GET | `/api/public/deals/:publicId` | buyer capability or owning creator | — | Public deal projection; buyer-token hash stripped |
+
+Buyer capability is sent as `x-holdly-buyer-token: <43-char token>`. The raw token is never stored; only its SHA-256 hash and expiry (30 days) are persisted.
+
+## Vault reads
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/api/deals/:publicId/vault` | buyer capability or owning creator | Status, invoice projections, delivery metadata + manifest, dispute summary |
+| GET | `/api/deals/:publicId/vault/delivery-key` | buyer capability or owning creator | Returns `{ deliveryKey }` only after `RELEASED` + key `REVEALED` |
+| GET | `/api/deals/:publicId/vault/delivery-artifact` | buyer capability or owning creator | Streams the encrypted artifact; `404` if not stored |
+
+The general vault projection never includes preimages.
+
+## Creator actions
+
+| Method | Path | Auth | Body | Notes |
+|---|---|---|---|---|
+| POST | `/api/deals/:publicId/vault/payment-hold` | owning creator | `{ deliveryKeyCommitment: "0x…64" }` | Commitment-first Fiber hold; moves deal to `AWAITING_PAYMENT` |
+| POST | `/api/deals/:publicId/vault/bond-hold` | owning creator | — | Requires payment `RECEIVED`; issues the separate bond invoice |
+| POST | `/api/deals/:publicId/vault/delivery` | owning creator | `{ deliveryKey, manifest, ciphertextBase64?, note? }` | Requires `FUNDS_LOCKED`; one delivery; ciphertext required when storage is configured; 10 MiB cap |
+
+## Buyer actions
+
+| Method | Path | Auth | Body | Notes |
+|---|---|---|---|---|
+| POST | `/api/deals/:publicId/vault/approve` | buyer capability | — | Settles payment, returns bond, marks `RELEASED`, reveals key |
+| POST | `/api/deals/:publicId/vault/dispute` | buyer capability | `{ reason? }` (10–2000 chars) | Moves `DELIVERED`/`FUNDS_LOCKED` to `DISPUTED`; idempotent while open |
+
+Creator sessions are rejected for buyer mutations.
+
+## Operator actions
+
+All require `x-holdly-operator-token` matching `VAULT_OPERATOR_TOKEN`. If the env var is unset, routes return `403`.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| POST | `/api/deals/:publicId/vault/release` | — | Release after delivery |
+| POST | `/api/deals/:publicId/vault/refund` | — | Refund held funds; idempotent |
+| POST | `/api/deals/:publicId/vault/seize` | — | Requires overdue `FUNDS_LOCKED`, held bond, no delivery |
+| POST | `/api/deals/:publicId/vault/bond-payout` | `{ buyerInvoice }` | Second leg after seizure; retry-safe |
+| POST | `/api/deals/:publicId/vault/dispute/resolve` | `{ resolution: "release"\|"refund", note? }` | Reuses release/refund; restores `DISPUTED` on failure |
+
+## Idempotency behavior
+
+- Only `POST` requests with the header are affected.
+- The reservation is created before the handler runs; a concurrent duplicate gets `409` “already in progress”.
+- Successful JSON responses are stored and replayed with their original status.
+- Failed (5xx) or non-JSON responses release the reservation so a retry can run.
+- Keys currently do not expire or get garbage-collected.
+
+## Not present
+
+No CORS middleware, rate limiting, CSRF tokens, buyer accounts, email, webhooks, card payments, M-Pesa, or RUSD endpoints.

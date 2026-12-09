@@ -1,10 +1,10 @@
 # Fiber integration notes
 
-> **Status:** CKB lifecycle **passed** on 2026-12-03. RUSD leg **pending** — the buyer node has 0 RUSD. A 2026-11-05 faucet claim succeeded, but its 20 RUSD output is locked to a browser-wallet script, not the buyer node; the faucet's change output was later spent. Later claims fail verification on the faucet's input. The faucet also requires a connected browser wallet, so a claim cannot be sent directly to the buyer node headlessly.
+> **Status:** CKB lifecycle **passed** on 2026-12-03, and the app's full dual-hold + encrypted-delivery + release + buyer-decrypt path has since been verified live on deal `19BCJTBJV7ZS`. RUSD remains **pending** — the buyer node has 0 RUSD. A 2026-11-05 faucet claim succeeded, but its 20 RUSD output is locked to a browser-wallet script, not the buyer node; later claims fail on the faucet's input. The faucet requires a connected browser wallet, so a headless claim to the node is not possible.
 >
-> **Scope:** throwaway testnet spike. No app code, no real funds. The scripts live in `scripts/fiber-spike/`.
+> **Scope:** testnet only. The spike scripts live in `scripts/fiber-spike/`; the application lifecycle is in `src/server/`.
 >
-> **Vault note:** the spike proves the **single** hold-invoice lifecycle. The dual-hold bond flow and encrypted-delivery flow are implemented in `src/server/` and unit-tested, but they have **not** been run against live Fiber nodes. See [`docs/vault.md`](vault.md).
+> **Vault note:** the app now runs the full dual-hold bond flow and encrypted delivery on live Fiber nodes. Refund is verified live; bond seizure/payout and RUSD remain unproven. See [`vault.md`](vault.md).
 
 ---
 
@@ -98,6 +98,45 @@ buyer  ──channel──▶  public node 1  ──route──▶  public node 
 - Merchant and buyer each open a channel to a public node instead of exposing P2P directly.
 - Our merchant node must still be the **invoice issuer**; public nodes relay payments, they do not issue our invoices.
 - The repo's proven path is the **private buyer → merchant channel** in §2. Treat public-relay routing as untested here and verify it before using it for the demo.
+
+### Connect and open a channel (testnet)
+
+The helper is **dry-run by default** and refuses to open a second channel to the same public node.
+
+```bash
+# inspect the local node and any existing channel
+npm run testnet:public-node -- --node merchant --public bottle --status
+
+# connect by pubkey (address resolution comes from gossip)
+npm run testnet:public-node -- --node merchant --public bottle --connect
+
+# preview the funding split — no transaction yet
+npm run testnet:public-node -- --node merchant --public bottle --open-channel --funding-ckb 499
+
+# actually open it (spends testnet CKB)
+npm run testnet:public-node -- --node merchant --public bottle --open-channel --funding-ckb 499 --yes
+```
+
+Repeat for the buyer with `--node buyer --public bracer` (or the same public node).
+
+Raw JSON-RPC equivalents:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"connect_peer","params":[{"pubkey":"<public-pubkey>"}]}
+```
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"open_channel","params":[{"pubkey":"<public-pubkey>","funding_amount":"0xb9e459300","public":true}]}
+```
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"list_channels","params":[{"pubkey":"<public-pubkey>"}]}
+```
+
+`0xb9e459300` is 499 CKB in shannons. Expect `ChannelReady`, **400 CKB** local/spendable, and roughly **151 CKB** inbound from the public node. Fiber warns that `send_payment` immediately after `ChannelReady` may fail to build a route; wait briefly and retry.
+### Hosted-LSP wallet option (post-hackathon)
+
+[`@peersyst/fiber-lsp-sdk`](https://github.com/Peersyst/fiber-lsp-sdk) is a client-side signer for LSP-hosted Fiber channels. It could replace tester-run nodes and the shared demo wallet, but it is alpha, tracks Fiber `v0.11.0-rc2`, and requires an LSP operator. [`fiber-lsp-sdk`](https://github.com/joii2020/fiber-lsp-sdk-ts) is an alternative browser SDK with a local LSP devnet, but it does **not** expose hold invoices, so it cannot drive Holdly’s escrow flow. See [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) for the comparison and recommended path.
 
 ### Version compatibility
 
@@ -249,7 +288,7 @@ Lesson: the invoice's encoded `final_htlc_minimum_expiry_delta` is a **minimum**
 
 `src/server/fiber/holdInvoice.ts` implements this in `createHoldInvoice()`: it generates the 32-byte preimage, computes the SHA-256 commitment, encrypts the preimage with AES-256-GCM, and calls `new_invoice` with `Fibt`, `hash_algorithm: "sha256"`, the optional RUSD script, and a final delta checked against the 9,600,000–1,209,600,000 ms bounds. It returns only the ciphertext (`v1:iv:tag:ciphertext`) and key version for storage; the raw preimage never leaves the function.
 
-The intended configuration is `PREIMAGE_ENCRYPTION_KEY` (32 bytes as hex or base64) plus `PREIMAGE_KEY_VERSION` (default `v1`). The service currently takes both as explicit arguments; no route or worker loads them from the environment yet. Generate a key with:
+Configuration comes from `PREIMAGE_ENCRYPTION_KEY` (32 bytes as hex or base64) and `PREIMAGE_KEY_VERSION` (default `v1`). `preimageEncryptionConfigFromEnv()` loads them for the vault service and reconcile worker. Generate a key with:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -321,7 +360,7 @@ if tlc_expiry_at < required_hold_at:
 
 **Open question (not tested):** what `get_invoice` reports when a held TLC expires without an app call. The v0.10.1 source maps an expired `Open` invoice to `Expired`, but it does not apply that mapping to `Received`; the spike only waited for an unpaid invoice to expire. A multi-day wait for a held TLC to expire was not practical. The app must detect this from `list_channels` + `get_payment` and must not assume the invoice state flips automatically. Verify this before production; for the demo, always cancel before the TLC deadline so the path is not exercised.
 
-### 5.7 Implemented service module (unwired)
+### 5.7 Implemented service module
 
 `src/server/fiber/holdInvoice.ts` implements the lifecycle behind an injectable `FiberGateway`:
 
@@ -332,16 +371,16 @@ if tlc_expiry_at < required_hold_at:
 | `cancelHoldInvoice` | Cancels non-`Paid` invoices, treats `Cancelled` as idempotent, and confirms the returned `Cancelled` status. |
 | `inspectHoldInvoice` | Reads `get_invoice` plus `list_channels` and returns the matching pending TLC expiry. |
 
-`src/server/fiber/client.ts` exposes the typed RPC methods (`new_invoice`, `send_payment`, `get_payment`, `get_invoice`, `settle_invoice`, `cancel_invoice`, `list_channels`). `src/server/fiber/constants.ts` pins the final-delta bounds and `Fibt`. No route, worker, or Postgres write calls these modules yet.
+`src/server/fiber/client.ts` exposes the typed RPC methods (`new_invoice`, `send_payment`, `get_payment`, `get_invoice`, `settle_invoice`, `cancel_invoice`, `list_channels`). `src/server/fiber/constants.ts` pins the final-delta bounds and `Fibt`. The vault service and reconcile worker call these modules; the spike scripts use `fnn-cli` directly.
 
-### 5.8 Vault extension (implemented, not run live)
+### 5.8 Vault extension (verified live)
 
 - A bonded deal uses **two** hold invoices with distinct payment hashes: the buyer's payment (`FiberInvoiceRole.PAYMENT`) and the creator's bond (`FiberInvoiceRole.BOND`).
 - The payment invoice's preimage is the delivery key `K`; `payment_hash = SHA256(K)` with `hash_algorithm: "sha256"`. The bond invoice is a separate ordinary hold whose preimage is not used for delivery encryption.
 - `src/server/deals/bondPolicy.ts` sets a 24-hour funding window, capped at `holdDeadlineAt − 1h`. `src/server/deals/stateMachine.ts` and `reconcile.ts` encode the dual-hold transitions and actions.
 - `src/server/delivery/encryptedDelivery.ts` implements AES-256-GCM with `ciphertext || tag`, a strict manifest, and key/ciphertext/plaintext commitment checks.
 - The bond seizure payout is **not atomic**: settle the bond to the merchant node, then send a separate Fiber payment to the buyer. Persist both legs and alert on partial failure.
-- A live run needs a creator-funded node (or wallet) in addition to the merchant and buyer nodes. The spike topology has only buyer + merchant.
+- A live run needs a payer in addition to the merchant node. The verified run used the local buyer node to pay both the payment and bond invoices; a real creator would fund the bond from their own wallet.
 
 The canonical design and failure-mode table are in [`docs/vault.md`](vault.md).
 

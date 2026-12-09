@@ -60,6 +60,22 @@ Reconciliation then moves the deal to `FUNDS_LOCKED`. Delivery is refused before
 - Buyer can open a dispute instead of approving; funds stay locked.
 - `/admin` accepts `VAULT_OPERATOR_TOKEN` and a public ID to release, refund, seize a bond, pay a seized bond, or resolve a dispute.
 
+## Optional: public relay instead of a private channel
+
+The proven path is the private buyer → merchant channel. To avoid exposing P2P addresses, both nodes can instead open channels to a Fiber testnet public node:
+
+```bash
+npm run testnet:public-node -- --node merchant --public bottle --status
+npm run testnet:public-node -- --node merchant --public bottle --connect
+npm run testnet:public-node -- --node merchant --public bottle --open-channel --funding-ckb 499 --yes
+
+npm run testnet:public-node -- --node buyer --public bracer --status
+npm run testnet:public-node -- --node buyer --public bracer --connect
+npm run testnet:public-node -- --node buyer --public bracer --open-channel --funding-ckb 499 --yes
+```
+
+Each side funds at least 499 CKB; 99 CKB is reserved, so expect ~400 CKB spendable and ~151 CKB inbound from the public node. See [`fiber.md`](fiber.md) §3 for node pubkeys, release-build guidance, and the v0.10.1/v0.11 compatibility caveat.
+
 ## Verified live run
 
 The full path was executed against CKB testnet on 2026-12-09 with deal `19BCJTBJV7ZS`:
