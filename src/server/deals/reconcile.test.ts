@@ -420,4 +420,3 @@ describe('review-window auto-release', () => {
     expect(result).toEqual({ action: 'NOOP' });
   });
 });
-
