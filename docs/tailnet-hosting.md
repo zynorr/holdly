@@ -1,0 +1,100 @@
+# Host the API next to Fiber (Tailscale Funnel)
+
+Render cannot reach `127.0.0.1` or a Tailscale IP, so `FIBER_RPC_URL` stays `down` there and every Fiber action fails. The fix is to run the API and reconcile worker on the same machine as the Fiber nodes, then expose only the API over Tailscale Funnel.
+
+```
+Browser
+  └─ Cloudflare Pages (UI + /api proxy)
+       └─ API_ORIGIN ──► https://<machine>.<tailnet>.ts.net:8443
+                            ├─ Holdly API + worker
+                            └─ 127.0.0.1:8237 merchant / 8227 buyer
+```
+
+Fiber RPC is never exposed. Only the authenticated API is public.
+
+## 1. Prerequisites
+
+- Fiber **release** binaries running: merchant RPC `8237`, buyer RPC `8227` (this repo is proven on `v0.10.1`).
+- `.env.render` complete: `npm run render:check` exits `0`.
+- Tailscale installed, signed in, HTTPS enabled for the tailnet, and **key expiry disabled** for this machine.
+
+## 2. Start the API and worker
+
+```powershell
+npm run testnet:host
+```
+
+This loads `.env.render`, binds the API to `PORT=8443`, and starts the reconcile worker. State is written to `.testnet-host.pids`; logs are `.testnet-host.api.log` and `.testnet-host.worker.log`.
+
+Verify locally before exposing anything:
+
+```powershell
+curl.exe -sS http://127.0.0.1:8443/api/ready
+```
+
+Expected: `200` with `fiber: pass`. If `fiber` is `fail`, start the Fiber nodes first — the API is fine, the node is not.
+
+Stop with:
+
+```powershell
+npm run testnet:host:stop
+```
+
+## 3. Expose the API
+
+```powershell
+tailscale funnel 8443 on
+tailscale funnel status
+```
+
+The URL is `https://<machine>.<tailnet>.ts.net:8443`. Funnel only accepts ports 443, 8443, and 10000; that is why the launcher uses 8443.
+
+**Never funnel 8227 or 8237.** Fiber RPC has no authentication of its own.
+
+## 4. Point the UI at it
+
+Cloudflare Pages → project → **Settings → Environment variables**:
+
+```
+API_ORIGIN=https://<machine>.<tailnet>.ts.net:8443
+```
+
+Redeploy, then verify through the proxy:
+
+```bash
+curl -fsS https://holdly.pages.dev/api/ready
+```
+
+The response must be `200` with `fiber`, `database`, `artifactStorage`, `preimageEncryption`, `creatorAuth`, and `operatorAuth` all `pass`.
+
+## 5. Keep it available during judging
+
+- Power: sleep **never**, lid close **do nothing**, wired Ethernet if possible.
+- Tailscale starts with Windows; key expiry disabled on this machine.
+- Reconcile runs in-process (worker) **and** through the GitHub Actions cron; both are safe.
+- After a reboot: start Fiber nodes → `npm run testnet:host` → `tailscale funnel 8443 on`.
+- UptimeRobot (free) can poll `https://holdly.pages.dev/api/health` every 5 minutes.
+
+## 6. What Render is still for
+
+Render remains a valid host for the UI-facing API only while Fiber is irrelevant to the page. It will always report `fiber: fail`. Run **one** API host at a time and point `API_ORIGIN` at it; do not split writes between Render and the Funnel host against the same database.
+
+## 7. Security boundaries
+
+| Boundary | State |
+|---|---|
+| Public surface | The API over Funnel; every mutation still needs creator, buyer, or operator credentials |
+| Fiber RPC | Private, loopback only |
+| Rate limiting | **Not implemented** — keep this testnet-only |
+| CSRF middleware | **Not implemented**; cookies are `SameSite=Lax`, mutations require JSON bodies |
+| Operator token | Typed into `/admin`, kept in the tab, never stored |
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| `tailscale funnel 8443 on` refuses | HTTPS certificates not enabled for the tailnet, or the port is not 443/8443/10000 |
+| `ready` shows `fiber: fail` on the host | Fiber nodes are not running, or `.env.render` points at the wrong RPC port |
+| Pages `/api/ready` returns 503 "API_ORIGIN is not configured" | Pages env var missing or the project was not redeployed |
+| `npm run testnet:host` says it is already running | `npm run testnet:host:stop`, or delete `.testnet-host.pids` after confirming no stale `node` processes |
+| Login works locally but not through Pages | `API_ORIGIN` must be HTTPS; secure cookies are dropped over plain HTTP in production |

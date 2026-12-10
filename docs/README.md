@@ -15,7 +15,8 @@ Read in this order.
 | 9 | [`getting-started.md`](getting-started.md) | Fixture UI, API, and testnet setup from zero |
 | 10 | [`cloudflare-pages.md`](cloudflare-pages.md) | Deploy the UI on Cloudflare Pages with a same-origin API proxy |
 | 11 | [`render.md`](render.md) | Deploy the API on Render, free reconcile trigger, Fiber caveats |
-| 12 | [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) | Evaluation of hosted-LSP wallet SDKs (not integrated) |
+| 12 | [`tailnet-hosting.md`](tailnet-hosting.md) | Run the API beside Fiber and expose it with Tailscale Funnel |
+| 13 | [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) | Evaluation of hosted-LSP wallet SDKs (not integrated) |
 
 ## Status vocabulary used in these docs
 

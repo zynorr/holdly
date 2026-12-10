@@ -28,3 +28,10 @@ scripts/fiber-spike/node-*/
 scripts/fiber-spike/logs/
 scripts/fiber-spike/dist/
 scripts/fiber-spike/.env.local
+
+# Local testnet host state and verification scratch files
+.testnet-host.*
+.local-api.*
+.tmp-*
+.live-*
+

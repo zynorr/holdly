@@ -180,6 +180,8 @@ Self-hosting Fiber? Use the **release tarball**, not a debug build. Public testn
 | `npm run check:testnet` | One-shot readiness contract (DB, Fiber, storage, keys, auth) |
 | `npm run testnet:pay -- --deal <ID> --role payment\|bond` | Pay an invoice from the local buyer node, then reconcile once |
 | `npm run testnet:public-node` | Inspect/connect/open a channel with a Fiber testnet public relay |
+| `npm run testnet:host` | Run the API + worker beside Fiber for Tailscale Funnel hosting |
+| `npm run testnet:host:stop` | Stop the testnet host processes |
 | `npm run creator:password -- <email> <password>` | Set a creator password and revoke their sessions |
 | `npm run db:migrate` / `db:seed` | Apply migrations / seed the demo creator and deal |
 | `npm run lint` | TypeScript check |
