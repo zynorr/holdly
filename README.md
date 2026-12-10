@@ -228,4 +228,3 @@ Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: not recor
 ## Closing
 
 Two hold invoices, a committed delivery key, and a buyer who can verify the file before keeping it — implemented, tested, and exercised on CKB testnet. The remaining work is written down, not hidden.
-
