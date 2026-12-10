@@ -17,6 +17,8 @@ export interface AuthUserRecord {
 export interface AuthRouterDependencies {
   findUserByEmail(email: string): Promise<AuthUserRecord | null>;
   verifyPassword(password: string, storedHash: string): Promise<boolean>;
+  hashPassword(password: string): Promise<string>;
+  createUser(input: { email: string; passwordHash: string; displayName: string | null }): Promise<AuthUserRecord>;
   sessions: SessionService;
   ttlMs?: number;
 }
@@ -37,9 +39,56 @@ function parseLogin(value: unknown) {
   return result.data;
 }
 
+const registerBody = z.object({
+  email: z.string().trim().email().max(320),
+  password: z.string().min(8).max(200),
+  displayName: z.string().trim().min(1).max(80).optional(),
+});
+
+function parseRegistration(value: unknown) {
+  const result = registerBody.safeParse(value);
+  if (!result.success) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      'a valid email, a password of at least 8 characters, and an optional display name up to 80 characters are required',
+      400,
+    );
+  }
+  // Emails are stored and compared case-insensitively.
+  return { ...result.data, email: result.data.email.toLowerCase() };
+}
+
 export function createAuthRouter(dependencies: AuthRouterDependencies) {
   const router = Router();
   const ttlMs = dependencies.ttlMs ?? DEFAULT_SESSION_TTL_MS;
+
+  router.post('/auth/register', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const body = parseRegistration(req.body);
+      const existing = await dependencies.findUserByEmail(body.email);
+      if (existing) {
+        throw new AppError('EMAIL_TAKEN', 'an account with that email already exists', 409);
+      }
+
+      const passwordHash = await dependencies.hashPassword(body.password);
+      const user = await dependencies.createUser({
+        email: body.email,
+        passwordHash,
+        displayName: body.displayName ?? null,
+      });
+
+      // Sign the creator in immediately; a second trip through the login form is
+      // friction with no security benefit.
+      const session = await dependencies.sessions.issue(user.id);
+      setSessionCookie(res, session.token, session.expiresAt);
+      res.status(201).json({
+        creator: { id: user.id, email: user.email, displayName: user.displayName, role: user.role },
+        expiresAt: session.expiresAt.toISOString(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   router.post('/auth/login', async (req: Request, res: Response, next: NextFunction) => {
     try {

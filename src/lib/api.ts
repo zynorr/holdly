@@ -153,6 +153,22 @@ export async function loginCreator(email: string, password: string): Promise<Cre
   return body.creator;
 }
 
+/** Creates a creator account and signs it in with the returned session cookie. */
+export async function registerCreator(input: {
+  email: string;
+  password: string;
+  displayName?: string;
+}): Promise<CreatorSession> {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/register`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const body = await parseResponse<{ creator: CreatorSession }>(response);
+  return body.creator;
+}
+
 export async function getCreatorSession(): Promise<CreatorSession | null> {
   const response = await fetch(`${getApiBaseUrl()}/api/auth/session`, { credentials: 'same-origin' });
   if (response.status === 401) return null;

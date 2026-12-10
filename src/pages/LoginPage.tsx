@@ -1,13 +1,16 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { DemoActionButton } from '../components/holdly/DemoActionButton';
 import { loginCreator } from '../lib/api';
+import { safeNextPath } from '../lib/nextPath';
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('demo-creator@holdly.test');
+  const [params] = useSearchParams();
+  const next = safeNextPath(params.get('next'));
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [apiUnavailable, setApiUnavailable] = useState(false);
@@ -25,7 +28,7 @@ export function LoginPage() {
     setIsSubmitting(true);
     try {
       await loginCreator(email.trim(), password);
-      navigate('/dashboard');
+      navigate(next, { replace: true });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '';
       // A network-level failure means the preview has no API; every HTTP
@@ -111,6 +114,13 @@ export function LoginPage() {
                   Open local preview workspace (fixtures only)
                 </Link>
               ) : null}
+
+              <Link
+                to={`/signup?next=${encodeURIComponent(next)}`}
+                className="text-center text-xs font-mono-tabular font-medium text-[#B33F16] hover:underline underline-offset-4"
+              >
+                New here? Create a creator account
+              </Link>
 
               <Link
                 to="/"

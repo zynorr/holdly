@@ -40,7 +40,7 @@ Open <http://localhost:3003>.
 | `/d/tok-fjord-await/pay` | Fixture checkout (no card, no Fiber) |
 | `/d/tok-greenline-refunded/status?preview=REFUNDED` | Refund + seized bond |
 | `/admin` | Operator console + fixture inspector |
-| `/login` | Real session form (needs the API for live access) |
+| `/signup`, `/login` | Real creator account creation and session form (need the API for live access) |
 
 Fixture pages are labeled as fixtures. They make no API or Fiber calls.
 
@@ -87,7 +87,9 @@ Optional demo seed:
 npm run db:seed
 ```
 
-Set a known creator password instead of reseeding:
+Create an account in the UI at `/signup`; no CLI step is needed. The seed creates a
+`demo-creator@holdly.test` row with a placeholder hash, so give it a password only if you
+want to use that pre-made account:
 
 ```bash
 npm run creator:password -- demo-creator@holdly.test 'a-strong-testnet-password'
@@ -100,7 +102,7 @@ npm run start:server      # terminal 1
 npm run dev -- --port 3003 # terminal 2
 ```
 
-Open `/login`, sign in, create a deal. It will appear in the dashboard's **Live testnet deals** section once the API persists it.
+Open `/signup` to create an account (or `/login` if you already have one), then create a deal. It will appear in the dashboard's **Live testnet deals** section once the API persists it.
 
 ### 4. Verify
 

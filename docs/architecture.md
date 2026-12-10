@@ -73,7 +73,7 @@ The browser never talks to Fiber. The API and worker own the Fiber RPC connectio
 
 | Actor | Credential | What it can do |
 |---|---|---|
-| Creator | httpOnly `holdly_session` cookie from `POST /api/auth/login` | List/create own deals, prepare payment hold, create bond hold, submit delivery, read vault |
+| Creator | httpOnly `holdly_session` cookie issued by `/signup` or `POST /api/auth/login` | List/create own deals, prepare payment hold, create bond hold, submit delivery, read vault |
 | Buyer | 32-byte capability token in the URL fragment, sent as `x-holdly-buyer-token` | Read deal/vault, approve, open dispute, fetch key/artifact after release |
 | Operator | `x-holdly-operator-token` header | Release, refund, seize, bond payout, resolve dispute |
 | Automation | `Authorization: Bearer <CREATOR_API_TOKEN>` (optional testnet fallback) | Same as creator |

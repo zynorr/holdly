@@ -1,5 +1,6 @@
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/holdly/AppShell';
+import { RequireCreatorSession } from './components/holdly/RequireCreatorSession';
 import { buttonClasses } from './components/ui/button';
 import { AdminPage } from './pages/AdminPage';
 import { ClientStatusPage } from './pages/ClientStatusPage';
@@ -12,6 +13,7 @@ import { LoginPage } from './pages/LoginPage';
 import { MockCheckoutPage } from './pages/MockCheckoutPage';
 import { PublicDealPage } from './pages/PublicDealPage';
 import { ReceiptPage } from './pages/ReceiptPage';
+import { SignupPage } from './pages/SignupPage';
 
 function NotFoundPage() {
   return (
@@ -45,10 +47,39 @@ export default function App() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/deals/new" element={<CreateDealPage />} />
-          <Route path="/deals/:id" element={<CreatorDealDetailPage />} />
-          <Route path="/deals/:id/receipt" element={<ReceiptPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <RequireCreatorSession>
+                <DashboardPage />
+              </RequireCreatorSession>
+            }
+          />
+          <Route
+            path="/deals/new"
+            element={
+              <RequireCreatorSession>
+                <CreateDealPage />
+              </RequireCreatorSession>
+            }
+          />
+          <Route
+            path="/deals/:id"
+            element={
+              <RequireCreatorSession>
+                <CreatorDealDetailPage />
+              </RequireCreatorSession>
+            }
+          />
+          <Route
+            path="/deals/:id/receipt"
+            element={
+              <RequireCreatorSession>
+                <ReceiptPage />
+              </RequireCreatorSession>
+            }
+          />
           <Route path="/d/:token" element={<PublicDealPage />} />
           <Route path="/d/:token/pay" element={<MockCheckoutPage />} />
           <Route path="/d/:token/status" element={<ClientStatusPage />} />

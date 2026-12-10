@@ -13,7 +13,7 @@ import { prismaIdempotencyStore } from './idempotencyPrisma';
 import { prisma } from './db/client';
 import { prismaSessionRepository } from './auth/prismaSessionRepository';
 import { createSessionService } from './auth/sessions';
-import { verifyPassword } from './auth/password';
+import { hashPassword, verifyPassword } from './auth/password';
 import { env } from './env';
 import { runRuntimeReconcileOnce } from './deals/reconcileRuntime';
 import type { ReconcileOutcome } from './deals/reconcileWorker';
@@ -41,10 +41,26 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   }
 
   const isAppError = err instanceof AppError;
+  const requestId = req.id;
+  const parserError = err as { type?: string };
+
+  // A malformed JSON body is a client mistake, not a server fault.
+  if (!isAppError && parserError.type === 'entity.parse.failed') {
+    res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'request body is not valid JSON', requestId },
+    });
+    return;
+  }
+  if (!isAppError && parserError.type === 'entity.too.large') {
+    res.status(413).json({
+      error: { code: 'PAYLOAD_TOO_LARGE', message: 'request body is too large', requestId },
+    });
+    return;
+  }
+
   const status = isAppError ? err.status : 500;
   const code = isAppError ? err.code : 'INTERNAL';
   const message = isAppError ? err.message : 'Internal server error';
-  const requestId = req.id;
 
   if (status >= 500) {
     // The client always receives a generic message; the real cause stays in the
@@ -70,14 +86,17 @@ export interface CreateAppDependencies {
 export function createApp(dependencies: CreateAppDependencies = {}) {
   const app = express();
 
-  // Delivery requests carry bounded base64 ciphertext. Keep the limit aligned
-  // with the vault router's 10 MiB encrypted artifact cap plus JSON overhead.
-  app.use(express.json({ limit: '15mb' }));
+  // Assign the request id before body parsing so even a malformed body can be
+  // correlated in logs and echoed back to the client.
   app.use((req: Request, res: Response, next: NextFunction) => {
     req.id = randomUUID();
     res.setHeader('X-Request-Id', req.id);
     next();
   });
+
+  // Delivery requests carry bounded base64 ciphertext. Keep the limit aligned
+  // with the vault router's 10 MiB encrypted artifact cap plus JSON overhead.
+  app.use(express.json({ limit: '15mb' }));
 
   // Replays a completed mutation for a repeated Idempotency-Key and blocks a
   // concurrent duplicate while the first request is still running.
@@ -134,6 +153,22 @@ export function createApp(dependencies: CreateAppDependencies = {}) {
       findUserByEmail: (email) =>
         prisma.user.findUnique({ where: { email }, select: { id: true, email: true, displayName: true, role: true, passwordHash: true } }),
       verifyPassword,
+      hashPassword,
+      createUser: async ({ email, passwordHash, displayName }) => {
+        try {
+          return await prisma.user.create({
+            data: { email, passwordHash, displayName, role: 'CREATOR' },
+            select: { id: true, email: true, displayName: true, role: true, passwordHash: true },
+          });
+        } catch (error) {
+          // A concurrent registration can win the unique constraint after the
+          // pre-check; surface the same conflict instead of a 500.
+          if ((error as { code?: string }).code === 'P2002') {
+            throw new AppError('EMAIL_TAKEN', 'an account with that email already exists', 409);
+          }
+          throw error;
+        }
+      },
       sessions: createSessionService({ repo: prismaSessionRepository, ttlMs: sessionTtlMsFromEnv() }),
     }),
   );

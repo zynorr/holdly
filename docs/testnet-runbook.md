@@ -19,9 +19,9 @@ npm run start:server
 npm run worker:reconcile
 ```
 
-5. Open the UI at `http://localhost:3003` and sign in at `/login`
-   (`demo-creator@holdly.test` / `holdly-demo-password` locally). Set this password with
-   `npm run creator:password -- <email> <password>`.
+5. Open the UI at `http://localhost:3003` and create an account at `/signup` (or sign in at
+   `/login`). The seeded `demo-creator@holdly.test` has only a placeholder hash; give it a
+   password with `npm run creator:password -- <email> <password>` if you want that account.
 
 ## 1. Create and fund the deal
 

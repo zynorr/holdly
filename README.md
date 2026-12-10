@@ -30,10 +30,10 @@ Open <http://localhost:3003/demo> to see all nine deal states with fixtures, or 
 | Product story and fee model | `/` |
 | All nine states in one place | `/demo` |
 | Buyer deal page (fixture) | `/d/tok-fjord-await` |
-| Live creator workspace | `/login` → `/dashboard` |
+| Live creator workspace | `/signup` (new account) or `/login` → `/dashboard` |
 | Live operator controls | `/admin` |
 
-The fixture experience needs no API, database, Fiber node, or wallet. Live features appear only when `VITE_CREATOR_API_TOKEN` is configured or you sign in with a real creator session.
+The fixture experience needs no API, database, Fiber node, or wallet. Live features appear after you create an account at `/signup` or sign in at `/login`; both need the API and database.
 
 ---
 
@@ -42,7 +42,7 @@ The fixture experience needs no API, database, Fiber node, or wallet. Live featu
 | Capability | Status | Where |
 |---|---|---|
 | Local fixture UI across all 9 states | ✅ Working | `src/pages/DemoGalleryPage.tsx`, `src/features/deals/mock-data.ts` |
-| Creator sign-in, scrypt passwords, revocable DB sessions | ✅ Working | `src/server/auth/`, `/login` |
+| Creator sign-up, sign-in, scrypt passwords, revocable DB sessions | ✅ Working | `src/server/auth/`, `/signup`, `/login` |
 | API-backed deal drafts with a **default 15% bond** | ✅ Working | `POST /api/deals`, `src/pages/CreateDealPage.tsx` |
 | Buyer capability links (`#k=…`, hashed, rotatable) | ✅ Working | `src/server/deals/buyerToken.ts`, `dealAccess.ts` |
 | Creator prepares the commitment-first payment hold | ✅ Working | `POST /vault/payment-hold`, creator page |
@@ -105,7 +105,7 @@ Deadline paths (refund, bond seizure/payout, dispute) are implemented server-sid
 
 | Actor | Credential | Scope |
 |---|---|---|
-| Creator | httpOnly session cookie from `POST /api/auth/login` | Own deals, payment/bond preparation, delivery |
+| Creator | httpOnly session cookie from `/signup` or `POST /api/auth/login` | Own deals, payment/bond preparation, delivery |
 | Buyer | High-entropy capability token in the URL **fragment** (`#k=…`), sent as `x-holdly-buyer-token` | Read deal/vault, approve, dispute, download after release |
 | Operator | `x-holdly-operator-token` header | Release, refund, seize, bond payout, resolve dispute |
 | Automation | `CREATOR_API_TOKEN` bearer (testnet fallback) | Same as creator; optional |
@@ -159,7 +159,7 @@ npm run worker:reconcile      # terminal 2
 npm run dev -- --port 3003    # terminal 3
 ```
 
-Then sign in, create a deal, prepare the payment hold, and pay the invoice from your testnet Fiber node:
+Then create an account at `/signup` (or sign in), create a deal, prepare the payment hold, and pay the invoice from your testnet Fiber node:
 
 ```bash
 npm run testnet:pay -- --deal <PUBLIC_ID> --role payment

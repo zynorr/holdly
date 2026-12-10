@@ -41,6 +41,24 @@ describe('errorHandler', () => {
     expect(logged.stack).toContain('Error');
   });
 
+  it('maps a malformed JSON body to 400 instead of 500', () => {
+    const res = createResponse();
+    const parseError = Object.assign(new SyntaxError('Unexpected token'), {
+      type: 'entity.parse.failed',
+    });
+
+    errorHandler(parseError, request, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'request body is not valid JSON',
+        requestId: 'req-test',
+      },
+    });
+  });
+
   it('keeps AppError messages and does not log 4xx responses', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const res = createResponse();

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import {
@@ -8,6 +8,7 @@ import {
   HOLDLY_TAGLINE,
 } from '../../features/deals/constants';
 import { cn } from '../../lib/utils';
+import { getCreatorSession, logoutCreator, type CreatorSession } from '../../lib/api';
 import { buttonClasses } from '../ui/button';
 import { HoldlyFooterMonument, HoldlyLogo } from './HoldlyLogo';
 import { TestnetBanner } from './TestnetBanner';
@@ -23,7 +24,9 @@ const NAV_LINKS = [
 
 export function AppShell({ children }: AppShellProps) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [session, setSession] = useState<CreatorSession | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
@@ -31,6 +34,27 @@ export function AppShell({ children }: AppShellProps) {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
     document.documentElement.scrollTop = 0;
   }, [pathname]);
+
+  // Re-check on navigation so signing in or out updates the header immediately.
+  useEffect(() => {
+    let active = true;
+    getCreatorSession()
+      .then((value) => {
+        if (active) setSession(value);
+      })
+      .catch(() => {
+        if (active) setSession(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
+  const handleSignOut = async () => {
+    await logoutCreator().catch(() => undefined);
+    setSession(null);
+    navigate('/');
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F7F4] text-[#14100E]">
@@ -73,6 +97,27 @@ export function AppShell({ children }: AppShellProps) {
             </nav>
 
             <div className="flex items-center gap-3 shrink-0">
+              {session ? (
+                <div className="hidden lg:flex items-center gap-2 text-xs text-[#574E47]">
+                  <span className="max-w-[150px] truncate" title={session.email}>
+                    {session.displayName ?? session.email}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="cursor-pointer underline underline-offset-4 hover:text-[#14100E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              ) : (
+                <Link
+                  to="/login"
+                  className="hidden lg:inline text-xs font-medium text-[#574E47] hover:text-[#14100E] underline-offset-4 hover:underline"
+                >
+                  Sign in
+                </Link>
+              )}
               <Link
                 to="/deals/new"
                 className={buttonClasses('dark', 'sm', 'hidden sm:inline-flex gap-2.5 pr-2')}
@@ -126,6 +171,37 @@ export function AppShell({ children }: AppShellProps) {
                 >
                   Create deal
                 </Link>
+                <div className="pt-2 grid grid-cols-2 gap-2">
+                  {session ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        void handleSignOut();
+                      }}
+                      className="rounded-xl border-[1.5px] border-[#14100E] bg-white px-3 py-2.5 text-sm font-medium text-[#14100E] transition-colors duration-150 hover:bg-[#EFECE6] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
+                    >
+                      Sign out
+                    </button>
+                  ) : (
+                    <>
+                      <Link
+                        to="/login"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="rounded-xl border-[1.5px] border-[#14100E] bg-white px-3 py-2.5 text-sm font-medium text-[#14100E] text-center transition-colors duration-150 hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
+                      >
+                        Sign in
+                      </Link>
+                      <Link
+                        to="/signup"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="rounded-xl bg-[#14100E] px-3 py-2.5 text-sm font-medium text-white text-center transition-colors duration-150 hover:bg-[#2A2320] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
+                      >
+                        Create account
+                      </Link>
+                    </>
+                  )}
+                </div>
               </motion.nav>
             ) : null}
           </AnimatePresence>

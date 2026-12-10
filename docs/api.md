@@ -10,7 +10,7 @@ Errors use:
 { "error": { "code": "VALIDATION_ERROR", "message": "…", "requestId": "…" } }
 ```
 
-Codes: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `INVALID_STATE` 409, `IDEMPOTENCY_CONFLICT` 409, `RATE_LIMITED` (reserved), `FIBER_UNAVAILABLE` 502, `SETTLEMENT_PENDING` 409, `INTERNAL` 500.
+Codes: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `EMAIL_TAKEN` 409, `INVALID_STATE` 409, `IDEMPOTENCY_CONFLICT` 409, `RATE_LIMITED` (reserved), `FIBER_UNAVAILABLE` 502, `SETTLEMENT_PENDING` 409, `INTERNAL` 500.
 
 ## Health and readiness
 
@@ -23,6 +23,7 @@ Codes: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 
 
 | Method | Path | Auth | Body | Notes |
 |---|---|---|---|---|
+| POST | `/api/auth/register` | none | `{ email, password, displayName? }` | Creates a `CREATOR`, sets httpOnly `holdly_session`, `201`; duplicate email `409` |
 | POST | `/api/auth/login` | none | `{ email, password }` | scrypt verification; sets httpOnly `holdly_session` |
 | GET | `/api/auth/session` | cookie | — | `{ creator }` or `401` |
 | POST | `/api/auth/logout` | cookie | — | Revokes the session, clears cookie, `204` |

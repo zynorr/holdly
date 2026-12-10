@@ -35,13 +35,26 @@ async function fixture() {
     role: 'CREATOR',
     passwordHash,
   };
+  const users = new Map<string, AuthUserRecord>([[user.email, user]]);
   const app = express();
   app.use(express.json());
   app.use(
     '/api',
     createAuthRouter({
-      findUserByEmail: async (email) => (email.toLowerCase() === user.email ? user : null),
+      findUserByEmail: async (email) => users.get(email.toLowerCase()) ?? null,
       verifyPassword,
+      hashPassword,
+      createUser: async ({ email, passwordHash: createdHash, displayName }) => {
+        const created: AuthUserRecord = {
+          id: '22222222-2222-4222-8222-222222222222',
+          email,
+          displayName,
+          role: 'CREATOR',
+          passwordHash: createdHash,
+        };
+        users.set(email, created);
+        return created;
+      },
       sessions: createSessionService({ repo }),
     }),
   );
@@ -150,6 +163,52 @@ describe('auth router', () => {
       expect(rows.get(hashSessionToken(token))?.revokedAt).toBeInstanceOf(Date);
 
       expect((await fetch(`${baseUrl}/api/auth/session`, { headers: { cookie } })).status).toBe(401);
+    });
+  });
+
+  it('registers a creator, signs it in, normalizes the email, and rejects a duplicate', async () => {
+    const { app, rows } = await fixture();
+
+    await withServer(app, async (baseUrl) => {
+      const register = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'New.Creator@Example.test', password: PASSWORD, displayName: 'New' }),
+      });
+      expect(register.status).toBe(201);
+      await expect(register.json()).resolves.toMatchObject({
+        creator: { email: 'new.creator@example.test', displayName: 'New', role: 'CREATOR' },
+      });
+      expect(register.headers.getSetCookie()[0] ?? '').toContain('holdly_session=');
+      expect(rows.size).toBe(1);
+
+      const cookie = cookieFrom(register);
+      expect((await fetch(`${baseUrl}/api/auth/session`, { headers: { cookie } })).status).toBe(200);
+
+      const duplicate = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'new.creator@example.test', password: PASSWORD }),
+      });
+      expect(duplicate.status).toBe(409);
+    });
+  });
+
+  it('rejects a registration with a weak password or an invalid email', async () => {
+    const { app } = await fixture();
+
+    await withServer(app, async (baseUrl) => {
+      for (const body of [
+        { email: 'weak@example.test', password: 'short' },
+        { email: 'not-an-email', password: PASSWORD },
+      ]) {
+        const response = await fetch(`${baseUrl}/api/auth/register`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        expect(response.status).toBe(400);
+      }
     });
   });
 });

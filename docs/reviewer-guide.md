@@ -19,7 +19,7 @@ Open:
 | `/d/tok-fjord-await/pay` | Fixture checkout; explicitly no card/Fiber call |
 | `/d/tok-greenline-refunded/status?preview=REFUNDED` | Refund + seized-bond state |
 | `/admin` | Operator console (needs a token for live actions) + fixture table |
-| `/login` | Real creator session form |
+| `/login`, `/signup` | Real creator session form and account creation |
 
 Fixture pages are intentionally labeled. Live data appears only for API deals.
 
@@ -47,7 +47,7 @@ npm test
 npm run build
 ```
 
-Expected: **239 tests across 29 files**, clean type check, successful production build.
+Expected: **244 tests across 30 files**, clean type check, successful production build.
 
 Tests cover:
 
