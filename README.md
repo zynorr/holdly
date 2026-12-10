@@ -1,252 +1,460 @@
+<div align="center">
+
 # Holdly
 
-**Bonded delivery vaults for cross-border creative work.**
-_Held until delivered. Bonded until it is. Encrypted until paid._
+**Escrow links for cross-border creative work. Held until delivered.**
 
-[![CI](https://github.com/zynorr/holdly/actions/workflows/ci.yml/badge.svg)](https://github.com/zynorr/holdly/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-232%20passing-brightgreen)
-![Fiber](https://img.shields.io/badge/Fiber-v0.10.1-blue)
-![Network](https://img.shields.io/badge/CKB-testnet-orange)
+A buyer pays into a CKB Fiber hold invoice, the creator posts a delivery bond, and the deliverable stays encrypted until release. The buyer then downloads the ciphertext, decrypts it locally, and verifies every hash.
 
-> **Testnet prototype.** No mainnet or real money. The live path has been exercised end to end on CKB testnet; card checkout, fiat/M-Pesa payout, RUSD settlement, and public hosting are not implemented.
+[Live demo](https://holdly.pages.dev) · [Documentation](docs/README.md) · [Reviewer guide](docs/reviewer-guide.md) · [Testnet runbook](docs/testnet-runbook.md)
 
-Holdly is an escrow link for a single creative project. A creator sends one link containing the scope, price, deadline, delivery bond, and fee breakdown. The buyer pays into a Fiber **hold invoice**. The creator funds a **separate bond**. The deliverable is encrypted locally with a key committed to the invoice, and the buyer can approve, dispute, download, and verify it.
+![Tests](https://img.shields.io/badge/tests-265%20passing-146C43)
+![Network](https://img.shields.io/badge/network-CKB%20testnet-B33F16)
+![License](https://img.shields.io/badge/license-MIT-14100E)
 
-The point is trust without a marketplace: the buyer does not pay a stranger upfront, and the creator does not deliver unpaid work.
+</div>
 
----
-
-## Reviewer quick start (2 minutes, no database)
-
-```bash
-npm ci
-npm run dev -- --port 3003
-```
-
-Open <http://localhost:3003/demo> to see all nine deal states with fixtures, or continue below for the live testnet path.
-
-| If you want to see | Open |
-|---|---|
-| Product story and fee model | `/` |
-| All nine states in one place | `/demo` |
-| Buyer deal page (fixture) | `/d/tok-fjord-await` |
-| Live creator workspace | `/signup` (new account) or `/login` → `/dashboard` |
-| Live operator controls | `/admin` |
-
-The fixture experience needs no API, database, Fiber node, or wallet. Live features appear after you create an account at `/signup` or sign in at `/login`; both need the API and database.
+> **Testnet only.** No mainnet deployment and no real-money transactions. Card checkout, KYC, M-Pesa payout, and RUSD settlement are not implemented.
 
 ---
 
-## What works today
+## Overview
 
-| Capability | Status | Where |
-|---|---|---|
-| Local fixture UI across all 9 states | ✅ Working | `src/pages/DemoGalleryPage.tsx`, `src/features/deals/mock-data.ts` |
-| Creator sign-up, sign-in, scrypt passwords, revocable DB sessions | ✅ Working | `src/server/auth/`, `/signup`, `/login` |
-| API-backed deal drafts with a **default 15% bond** | ✅ Working | `POST /api/deals`, `src/pages/CreateDealPage.tsx` |
-| Buyer capability links (`#k=…`, hashed, rotatable) | ✅ Working | `src/server/deals/buyerToken.ts`, `dealAccess.ts` |
-| Creator prepares the commitment-first payment hold | ✅ Working | `POST /vault/payment-hold`, creator page |
-| Hosted payment and bond funding from the shared testnet wallet | ✅ Working | `POST /vault/pay`, live checkout, creator bond card |
-| Live checkout: real Fiber invoice, state polling | ✅ Working | `/d/:token/pay`, `LiveCheckoutPage` |
-| Bond invoice creation and funding | ✅ Working | `POST /vault/bond-hold`, creator page |
-| Reconcile worker: both holds → `FUNDS_LOCKED` | ✅ Working | `reconcileWorker.ts` |
-| Review-window auto-release after 48h (requires ≥1h TLC buffer) | ✅ Implemented + tested | `reconcile.ts`, `reconcileWorker.ts` |
-| AES-256-GCM delivery, manifest verification, one delivery per deal | ✅ Working | `src/server/delivery/`, `src/lib/encryptedDelivery.ts` |
-| Buyer approve → release → key reveal → download/decrypt | ✅ Working | `POST /vault/approve`, buyer status page |
-| Buyer dispute + operator resolution | ✅ Working | `POST /vault/dispute`, `/vault/dispute/resolve` |
-| Refund, bond seizure, bond payout routes + operator console | ✅ Implemented; refund verified live, seizure/payout unit-tested | `vaultRouter.ts`, `/admin` |
-| Readiness contract, idempotency keys, one-delivery index | ✅ Working | `/api/ready`, `Idempotency-Key`, migrations |
-| Filesystem artifact store; S3-compatible adapter | ✅ Filesystem live; S3 adapter unit-tested with a mock transport | `src/server/delivery/artifactStore.ts` |
-| Public deployment, card checkout, M-Pesa, RUSD, hosted LSP | ❌ Not deployed; Cloudflare Pages config is ready | See limitations and post-hackathon notes |
+Holdly is a working escrow product for freelance deliverables, implemented on CKB **Fiber hold invoices** instead of a deployed smart contract. A creator creates a deal and gets a shareable buyer link. The buyer pays into a hold invoice that the merchant node cannot settle on its own. The creator locks a separate 15% bond, submits an encrypted deliverable whose key is committed as `SHA-256(K)`, and the buyer reviews it. Approval settles the payment, returns the bond, and releases `K`; the buyer decrypts the file in the browser and verifies the commitment, ciphertext hash, and plaintext hash before saving it. Refunds, bond seizure, and disputes run through the same vault.
 
-### Verified live on CKB testnet
+The repository contains the whole product: a React UI, an Express API, a Prisma/PostgreSQL vault, a reconcile worker, a Fiber RPC client, browser-side AES-256-GCM delivery encryption, and tests for the money paths. It has been exercised end to end on CKB testnet.
 
-Deal `19BCJTBJV7ZS` completed the real path:
+## The problem
 
-```
-DRAFT → payment hold OPEN → buyer pays → Received
-      → AWAITING_BOND (bond invoice issued) → bond paid → Received
-      → FUNDS_LOCKED → encrypted delivery → DELIVERED
-      → buyer approves → RELEASED + key REVEALED
-      → buyer fetches key + ciphertext → decrypts → plaintext hash matches
-```
+Cross-border freelance work runs on a trust gap:
 
-Evidence and commands: [`docs/testnet-runbook.md`](docs/testnet-runbook.md).
+- **The client** does not want to pay before seeing the work.
+- **The creator** does not want to hand over the work before being paid.
+- **Platform escrow** solves this by taking custody, but adds fees, payout delays, account requirements, and its own counterparty risk. Disputes are opaque.
+- **Smart-contract escrow** solves custody, but needs a deployed contract, a wallet, gas, and bytecode review that most freelancers will never do.
+
+The people affected are independent designers, developers, writers, and small studios working with clients in another country — often for amounts too small to justify a lawyer and too large to lose.
+
+## Our solution
+
+Holdly turns the deal itself into the escrow:
+
+1. A creator creates a deal and shares a capability link. The link carries a 32-byte buyer token in the URL fragment; the database stores only its SHA-256 hash.
+2. The buyer pays a **Fiber hold invoice** created with a payment hash but no preimage. The merchant node can settle it only with the preimage, or cancel it to refund.
+3. The buyer's payment is not enough on its own, so the creator locks a separate **15% bond** into a second hold invoice. A creator who never delivers loses the bond.
+4. The deliverable is encrypted in the creator's browser and uploaded as ciphertext. The key `K` was committed earlier as `SHA-256(K)`, so the buyer can check it before decrypting.
+5. On approval, the payment settles, the bond returns, and `K` is revealed. The buyer downloads the ciphertext, verifies the commitment, ciphertext hash, AES-GCM authentication, plaintext hash, and size — then saves the file.
+6. If the buyer does nothing, the reconcile worker releases the payment after the 48-hour review window, provided at least one hour of TLC life remains. A dispute or an operator action stops that path.
+
+No smart contract is deployed. The escrow semantics live in the vault service and the Fiber hold invoice, which keeps the surface small and auditable.
+
+## Why this matters
+
+Fiber hold invoices give escrow-like guarantees with near-instant, low-fee CKB testnet settlement and **no contract deployment**. That makes a per-deal escrow practical for the long tail of freelance work: a $50 logo, a $300 landing page, a $1,000 brand package.
+
+For a creator, the product answers one question: *will I be paid if I hand over the work?* For a buyer: *can I get my money back if the work never arrives?* Holdly answers both with two hold invoices, a bond, and a delivery key that only becomes usable after release.
+
+
+---
+
+## Key features
+
+Everything below is implemented in this repository. The **Evidence** column points at the code or test that proves it.
+
+| Feature | What it does | User benefit | Evidence |
+|---|---|---|---|
+| Creator accounts | Sign-up and sign-in with scrypt-hashed passwords, revocable sessions stored hashed in PostgreSQL, httpOnly cookie | A creator can register, sign in, and only sees their own deals | `src/server/auth/`, `src/pages/SignupPage.tsx` |
+| Deal drafts with 15% bond | Every API draft stores amount, deadline, buyer details, and a 15% creator bond | The escrow terms are explicit before anyone pays | `POST /api/deals`, `src/server/deals/dealsService.ts` |
+| Buyer capability links | 32-byte token in the URL fragment, only its SHA-256 stored; creator can rotate it | A guessed public ID cannot read a deal or fetch files | `src/server/deals/buyerToken.ts`, `dealAccess.ts` |
+| Commitment-first payment hold | Creator generates `K`, commits `SHA-256(K)`, merchant issues a Fiber hold invoice with only the payment hash | Nobody can settle the buyer's payment without the release path | `POST /vault/payment-hold`, `src/server/deals/vaultService.ts` |
+| Live checkout | Real Fiber invoice, amount in base units, payment hash, expiry, state | The buyer pays a real testnet invoice, not a mock | `src/pages/LiveCheckoutPage.tsx` |
+| Hosted testnet payer | One click pays an open invoice from the shared demo buyer node, capped by `HOSTED_PAY_MAX_USD_CENTS`, idempotent once received | A reviewer can complete payment without running a Fiber CLI | `POST /vault/pay`, `hostedPayment.ts` |
+| Delivery bond | Separate Fiber invoice; hosted funding by the owning creator | A creator who walks away loses 15% | `POST /vault/bond-hold`, bond card in `CreatorDealDetailPage` |
+| Encrypted delivery | Browser AES-256-GCM, SHA-256 manifest, 10 MiB cap, exactly one delivery per deal | The server never sees plaintext, and the deliverable cannot be swapped later | `src/lib/encryptedDelivery.ts`, `POST /vault/delivery` |
+| Buyer approve / dispute | Buyer capability authorizes release or a dispute with a reason | The buyer controls the money after delivery | `POST /vault/approve`, `POST /vault/dispute` |
+| Verified download | Buyer fetches the released key and ciphertext, decrypts locally, checks commitment, ciphertext hash, AES-GCM tag, plaintext hash, and size | The buyer can prove the file matches what was committed | `src/components/holdly/BuyerDeliveryCard.tsx` |
+| Operator console | Release, refund, seize bond, pay a seized bond, resolve a dispute with a header token | Every terminal money path is reachable when something goes wrong | `/admin`, `vaultRouter.ts` |
+| Reconcile worker | Advances `AWAITING_BOND → FUNDS_LOCKED`, refunds, bond return/seizure, admin alerts, and 48h auto-release | State follows Fiber, not a stale form | `src/server/deals/reconcileWorker.ts` |
+| Idempotency | `Idempotency-Key` replays completed mutations and blocks concurrent duplicates | A double click or retry cannot move money twice | `src/server/idempotency.ts` |
+| Readiness contract | `/api/ready` checks database, Fiber, storage, preimage key, creator auth, operator auth | A deployment cannot silently claim it is ready | `src/server/readiness.ts` |
+| Fixture gallery | Nine deal states rendered without a database | A reviewer can inspect every UI state offline | `/demo`, `src/features/deals/mock-data.ts` |
+
+**Partially implemented or deliberately absent** — stated here so the list above is not over-read: live receipts for API deals (fixtures only), dispute evidence upload (text reason only), notifications, rate limiting, CSRF middleware, audit-event writer, RUSD settlement, M-Pesa payout, card checkout, KYC, and mainnet. See [Status and limitations](#status-and-limitations).
+
+## Product preview
+
+Screenshots below are real captures of the deployed application during a verified testnet run (deal `8IERNYRSCU8T`).
+
+### Landing page
+
+![Holdly landing page](docs/assets/screenshots/landing.png)
+
+### Creator sign-up
+
+![Creator sign-up form](docs/assets/screenshots/signup.png)
+
+### Buyer checkout — invoice open
+
+![Buyer checkout with an open Fiber hold invoice](docs/assets/screenshots/checkout-open.png)
+
+### After one click on the hosted payer
+
+![Checkout after payment: invoice received, awaiting bond](docs/assets/screenshots/checkout-paid.png)
+
+### Bond funded, funds locked
+
+![Creator deal page with both holds locked](docs/assets/screenshots/bond-funded.png)
+
+### Encrypted delivery submitted
+
+![Delivered state with ciphertext metadata](docs/assets/screenshots/delivered.png)
+
+### Released after buyer approval
+
+![Released state with key revealed](docs/assets/screenshots/released.png)
+
+### Download verified and decrypted locally
 
 
 ---
 
 ## How it works
 
+The happy path, end to end:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Creator
+    actor B as Buyer
+    participant UI as React UI (Pages)
+    participant API as Express API
+    participant W as Reconcile worker
+    participant M as Fiber merchant
+    participant P as Fiber payer
+    participant DB as PostgreSQL
+    participant S3 as Private storage
+
+    C->>UI: Sign up / sign in
+    UI->>API: POST /auth/register
+    API->>DB: scrypt password + hashed session
+    C->>UI: Create deal (amount, 15% bond)
+    UI->>API: POST /deals
+    API->>DB: Deal + buyer-token hash
+    API-->>UI: publicId + one-time buyer token
+    C->>UI: Prepare payment hold
+    UI->>API: POST /vault/payment-hold { SHA-256(K) }
+    API->>M: new_invoice(payment_hash)
+    API->>DB: invoice OPEN, key COMMITTED
+    C->>B: Share /d/<publicId>#k=<token>
+    B->>UI: Open the capability link
+    B->>UI: Pay from the shared testnet wallet
+    UI->>API: POST /vault/pay (buyer capability)
+    API->>P: send_payment(hold invoice)
+    P->>M: hold TLC
+    API->>M: get_invoice -> Received
+    W->>M: list_channels + get_invoice
+    W->>API: requestBondHold
+    API->>M: new_invoice(bond)
+    C->>UI: Fund the bond
+    UI->>API: POST /vault/pay { role: BOND }
+    W->>DB: FUNDS_LOCKED
+    C->>UI: Upload encrypted deliverable
+    UI->>API: POST /vault/delivery { ciphertext }
+    API->>S3: store ciphertext
+    API->>DB: DELIVERED
+    alt Buyer approves
+        B->>UI: Approve and release
+        UI->>API: POST /vault/approve
+        API->>M: settle_invoice(K)
+        API->>DB: RELEASED, key REVEALED, bond RETURNED
+        B->>UI: Download and decrypt
+        UI->>API: GET key + ciphertext
+        UI->>UI: verify commitment, hashes, AES-GCM, size
+    else Review window elapses
+        W->>API: release automatically (>= 1h TLC buffer)
+    else Buyer disputes
+        B->>UI: Open dispute with a reason
+        UI->>API: POST /vault/dispute
+        API->>DB: DISPUTED (operator resolves)
+    end
+```
+
+Two details make this more than a mock:
+
+- **The merchant cannot settle on its own.** The invoice is created with a payment hash and no preimage. Only the release path supplies `K`, and `K` is checked against `SHA-256(K)` before settlement.
+- **The payer is a separate node.** The API submits `send_payment` to the buyer node (`FIBER_BUYER_RPC_URL`) while it reads invoice state from the merchant node (`FIBER_RPC_URL`).
+
+## System architecture
+
 ```mermaid
 flowchart LR
-  C["Creator browser<br/>session cookie"] --> API["Express API"]
-  B["Buyer browser<br/>capability link #k=…"] --> API
-  O["Operator console<br/>VAULT_OPERATOR_TOKEN"] --> API
-  API --> DB[("PostgreSQL / Neon")]
-  API --> FS["Encrypted artifact storage<br/>filesystem or S3"]
-  API --> W["Reconcile worker"]
-  W --> FN["Merchant Fiber node<br/>hold invoices, settle/cancel"]
-  B -. "pays invoice" .-> FN
-  FN <--> CKB[("CKB testnet / Fiber")]
+    subgraph Browser
+        UI[React 19 SPA]
+        CRYPTO[WebCrypto AES-256-GCM]
+    end
+
+    CF[Cloudflare Pages<br/>static build + /api proxy]
+    TS[Tailscale Funnel<br/>HTTPS]
+    API[Express API<br/>routes + vault service]
+    W[Reconcile worker<br/>poll Advanced]
+    DB[(PostgreSQL<br/>Neon)]
+    S3[(Private S3 / R2<br/>ciphertext only)]
+
+    subgraph Fiber["Fiber v0.10.1 · CKB testnet"]
+        M[Merchant node<br/>issues and settles]
+        P[Payer node<br/>sends payment]
+    end
+
+    UI --> CF
+    UI --> CRYPTO
+    CF -->|API_ORIGIN| TS --> API
+    API --> DB
+    API --> S3
+    API -->|new_invoice / settle / cancel| M
+    API -->|send_payment| P
+    W -->|get_invoice / list_channels| M
+    W --> DB
+    P <-->|hold TLC| M
 ```
 
-### The escrow lifecycle
+| Component | Responsibility |
+|---|---|
+| **React SPA** | Creator workspace, buyer link, checkout, status, operator console, fixture gallery |
+| **Pages Function** | Proxies `/api/*` to the API so session cookies stay first-party and no CORS is needed |
+| **Express API** | Auth, deals, vault routes, delivery upload, operator actions, readiness, idempotency |
+| **Vault service** | State machine, dual holds, release/refund/seizure, delivery invariants |
+| **Reconcile worker** | Observes Fiber, advances state, auto-release, admin alerts; also callable by a token-protected cron |
+| **PostgreSQL** | Deals, invoices, sessions, deliveries, disputes, ledger, events, idempotency keys |
+| **Private object storage** | Ciphertext only; plaintext never leaves the browser |
+| **Fiber merchant node** | Issues hold invoices, settles with the preimage, cancels to refund |
+| **Fiber payer node** | Submits the buyer payment and the hosted bond payment |
+| **Tailscale Funnel** | Stable HTTPS ingress for the API when it runs next to Fiber |
 
-1. **Draft.** Creator signs in and creates an API draft. The API stores scope, amount, deadline, and a default 15% bond, and returns a one-time buyer capability token.
-2. **Commit.** The creator generates a 32-byte key `K` in the browser, sends `SHA-256(K)` to the API, and the merchant node issues a Fiber hold invoice with that payment hash. No preimage is stored yet.
-3. **Pay.** The buyer opens the capability link, sees the real invoice, and pays from a Fiber wallet. The reconcile worker observes `Received`.
-4. **Bond.** The creator funds a second, separate hold invoice. Only when both holds are `Received` does the worker move the deal to `FUNDS_LOCKED`.
-5. **Deliver.** The creator selects a file, encrypts it locally with AES-256-GCM under `K`, and submits ciphertext + manifest. The API verifies the key commitment and stores one delivery, capped at 10 MiB.
-6. **Review.** The buyer can approve or dispute. Approval settles the payment, returns the bond, reveals `K`, and moves the deal to `RELEASED`.
-7. **Download.** The buyer fetches the released key and ciphertext with the capability, verifies the commitment, ciphertext hash, AES-GCM tag, plaintext hash, and size, then downloads the decrypted file. Plaintext never reaches the server.
-
-Deadline paths (refund, bond seizure/payout, dispute) are implemented server-side; refund is verified live, while seizure/payout are unit-tested only.
-
-### Security model
-
-| Actor | Credential | Scope |
-|---|---|---|
-| Creator | httpOnly session cookie from `/signup` or `POST /api/auth/login` | Own deals, payment/bond preparation, delivery |
-| Buyer | High-entropy capability token in the URL **fragment** (`#k=…`), sent as `x-holdly-buyer-token` | Read deal/vault, approve, dispute, download after release |
-| Operator | `x-holdly-operator-token` header | Release, refund, seize, bond payout, resolve dispute |
-| Automation | `CREATOR_API_TOKEN` bearer (testnet fallback) | Same as creator; optional |
-
-- Only the SHA-256 hash of a session or buyer token is stored.
-- Mutations accept `Idempotency-Key`; replayed keys return the stored response, conflicting requests get `409`.
-- Artifacts live in private storage; the API streams them only through authorized routes.
-- Preimages are encrypted at rest with `PREIMAGE_ENCRYPTION_KEY`.
-- **Not implemented:** CORS, rate limits, CSRF-specific middleware, email delivery, production audit pipeline.
-
-See [`docs/architecture.md`](docs/architecture.md) for the full design and [`docs/api.md`](docs/api.md) for every endpoint.
 
 ---
 
-## Repository map
+## Technology stack
+
+| Layer | Technology | Why it is used |
+|---|---|---|
+| Frontend | React 19, Vite 8, TypeScript, Tailwind CSS 4, React Router 7, Motion | Product UI, fixture gallery, buyer pages |
+| Backend | Node.js 22.12, Express 4, Zod 4, Prisma 6 | API, validation, persistence |
+| Database | PostgreSQL (Neon) | Deals, invoices, sessions, deliveries, disputes, ledger, idempotency keys |
+| Blockchain | CKB testnet, Fiber `v0.10.1` | Hold invoices, TLC settlement, cancel-to-refund |
+| Cryptography | WebCrypto AES-256-GCM, SHA-256, scrypt | Delivery encryption, commitments, password hashing |
+| Object storage | Cloudflare R2 (S3 API) or local filesystem | Ciphertext artifacts, never plaintext |
+| Hosting | Cloudflare Pages + Pages Functions; Tailscale Funnel or Render for the API | Static UI, same-origin API proxy, stable HTTPS ingress |
+| CI/CD | GitHub Actions | Type check, 265 tests, build; reconcile cron |
+| Testing | Vitest | Unit, service, route, and worker tests |
+
+## Getting started
+
+### Prerequisites
+
+- Node.js **22.12+** (see `.nvmrc`)
+- npm
+- Optional for the live path: PostgreSQL (Neon free tier works), Cloudflare R2 bucket, two Fiber testnet nodes
+
+### 1. Install
+
+```bash
+git clone https://github.com/zynorr/holdly.git
+cd holdly
+npm ci
+```
+
+`npm ci` runs `prisma generate` automatically.
+
+### 2. Fixture UI (no database required)
+
+```bash
+npm run dev -- --port 3003
+```
+
+Open `http://localhost:3003`. The landing page, `/demo` gallery, and fixture deal pages render without an API. This is the fastest way to inspect the UI.
+
+### 3. Full product with the API
+
+```bash
+cp .env.example .env
+# edit .env: DATABASE_URL, PREIMAGE_ENCRYPTION_KEY, VAULT_OPERATOR_TOKEN
+npm run db:migrate
+npm run dev:server        # API on :3002
+npm run worker:reconcile  # second terminal
+npm run dev -- --port 3003
+```
+
+Then open `/signup`, create an account, and create a deal. This path is enough to exercise accounts, drafts, delivery encryption, and the fixture-free workspace without Fiber.
+
+`.env.example` documents every variable. Never commit `.env`; it is gitignored.
+
+### 4. Live Fiber testnet path
+
+The API and worker must be able to reach a Fiber merchant RPC, and the hosted payer needs a funded buyer node:
+
+```bash
+# terminal 1-2: release-build Fiber nodes (merchant 8237, buyer 8227)
+# terminal 3: API + worker beside them
+npm run testnet:host
+# terminal 4: stable HTTPS ingress for Pages
+tailscale funnel --bg --yes 8443
+```
+
+Set `HOSTED_PAY_ENABLED=true` to let reviewers pay and fund the bond with one click from the shared testnet wallet.
+
+Full walkthrough: [`docs/testnet-runbook.md`](docs/testnet-runbook.md) · hosting: [`docs/tailnet-hosting.md`](docs/tailnet-hosting.md) · Render alternative: [`docs/render.md`](docs/render.md).
+
+### Verification commands
+
+```bash
+npm run lint          # tsc --noEmit
+npm test              # vitest run
+npm run build         # vite build
+npm run check:testnet # database, Fiber, storage, keys, auth
+```
+
+## Repository structure
 
 ```text
-src/
-  pages/                 Route screens (landing, login, dashboard, deal, checkout, status, admin, demo)
-  components/holdly/     Domain UI (delivery card, fee breakdown, bond panel, timeline, state badges)
-  components/ui/         Button, card, input, dialog primitives
-  features/deals/        Types, money/bond math, validation, fixtures, constants
-  lib/api.ts             Browser API client (sessions, capability header, vault actions)
-  lib/encryptedDelivery.ts  Browser AES-GCM encrypt/decrypt + manifest checks
-  server/                Auth, deal/vault routes, Fiber, delivery storage, reconcile worker
-public/                  Cloudflare Pages redirects, headers, invocation routes
-functions/api/           Cloudflare Pages Function that proxies /api to the API origin
-prisma/                  Schema, migrations, seed
-scripts/                 Readiness, live demo, invoice payment, public-node helper, UI sweep
-docs/                    Reviewer guide, architecture, API, runbook, Fiber/vault deep dives
+holdly/
+├── src/
+│   ├── pages/                 Creator workspace, buyer checkout/status, admin, demo gallery
+│   ├── components/holdly/     Escrow UI: bond panel, delivery card, stepper, state badge
+│   ├── lib/                   API client, WebCrypto delivery crypto, safe redirects
+│   ├── features/deals/        Money/fee math, state metadata, fixtures
+│   └── server/
+│       ├── auth/              scrypt passwords, hashed sessions, cookies, registration
+│       ├── deals/             Deal/vault services, state machine, reconcile, hosted payer
+│       ├── delivery/          Encrypted manifest and S3/filesystem artifact stores
+│       ├── fiber/             Typed Fiber JSON-RPC client, hold invoice, preimages
+│       ├── db/                Prisma client and schema/readiness probes
+│       └── workers/           Reconcile worker entry point
+├── prisma/
+│   ├── schema.prisma          Users, deals, invoices, deliveries, disputes, ledger, events
+│   ├── migrations/            Applied migrations
+│   └── seed.ts                Demo creator and fixture deals
+├── functions/api/[[path]].js  Cloudflare Pages proxy to API_ORIGIN
+├── scripts/                   Testnet host, payment, readiness, demo and operator utilities
+├── docs/                      Architecture, API, security, runbooks, reviewer guide
+├── public/                    SPA redirects/headers, Pages routes
+├── render.yaml                Render Blueprint for the API
+└── .github/workflows/         CI and reconcile cron
 ```
 
-Entry points for reviewers: `src/App.tsx` (routes), `src/server/deals/vaultService.ts` (money lifecycle), `src/server/deals/vaultRouter.ts` (HTTP contract), `src/lib/encryptedDelivery.ts` (crypto).
+Key entry points for a technical reviewer:
+
+- `src/server/deals/vaultService.ts` — the money lifecycle
+- `src/server/deals/stateMachine.ts` — allowed transitions and actors
+- `src/server/deals/reconcileWorker.ts` — how state follows Fiber
+- `src/server/deals/hostedPayment.ts` — the shared testnet payer and its guardrails
+- `src/lib/encryptedDelivery.ts` — browser encryption and verification
+- `src/server/auth/` — passwords, sessions, capability checks
 
 
 ---
 
-## Run the live testnet path
-
-Read [`docs/testnet-runbook.md`](docs/testnet-runbook.md). Short version:
+## Testing
 
 ```bash
-cp .env.example .env          # fill DATABASE_URL, Fiber RPC, preimage key, operator token
-npm ci
-npx prisma generate
-npx prisma migrate deploy
-npm run check:testnet         # must print READY
-
-npm run start:server          # terminal 1
-npm run worker:reconcile      # terminal 2
-npm run dev -- --port 3003    # terminal 3
+npm test        # 265 tests across 32 files
+npm run lint    # TypeScript, no errors
+npm run build   # production SPA build
 ```
 
-Then create an account at `/signup` (or sign in), create a deal, prepare the payment hold, and pay the invoice from your testnet Fiber node:
+The suite covers:
 
-```bash
-npm run testnet:pay -- --deal <PUBLIC_ID> --role payment
-npm run testnet:pay -- --deal <PUBLIC_ID> --role bond
-```
-
-Self-hosting Fiber? Use the **release tarball**, not a debug build. Public testnet relays, channel reserves (99 CKB per side), and the v0.10.1 vs v0.11.0-rc2 caveat are in [`docs/fiber.md`](docs/fiber.md) §3.
-
----
-
-## Commands
-
-| Command | Purpose |
+| Area | What is asserted |
 |---|---|
-| `npm run dev -- --port 3003` | Fixture UI with Vite proxy to the API |
-| `npm run start:server` | Express API |
-| `npm run worker:reconcile` | Poll Fiber and advance deal states |
-| `npm run check:testnet` | One-shot readiness contract (DB, Fiber, storage, keys, auth) |
-| `npm run testnet:pay -- --deal <ID> --role payment\|bond` | Pay an invoice from the local buyer node, then reconcile once |
-| `npm run testnet:public-node` | Inspect/connect/open a channel with a Fiber testnet public relay |
-| `npm run testnet:host` | Run the API + worker beside Fiber for Tailscale Funnel hosting |
-| `npm run testnet:host:stop` | Stop the testnet host processes |
-| `npm run creator:password -- <email> <password>` | Set a creator password and revoke their sessions |
-| `npm run db:migrate` / `db:seed` | Apply migrations / seed the demo creator and deal |
-| `npm run lint` | TypeScript check |
-| `npm test` | Vitest suite |
-| `npm run build` | Production UI build |
-| `node scripts/ui-sweep.mjs` | Headless 375/768/1440 responsive/a11y smoke check |
+| Auth | Registration, duplicate email, case-insensitive sign-in, scrypt hashes, session issue/resolve/revoke, cookie flags |
+| Capability links | Token format, hashing, rotation, expiry, cross-deal rejection |
+| Vault | Dual holds, funding windows, delivery invariants, release, refunds, seizure, disputes, idempotent terminal paths |
+| Reconcile | Every decision branch, including the 48h auto-release and the TLC buffer alert |
+| Hosted payer | Cap enforcement, closed invoice rejection, idempotent repeat, failure mapping |
+| Delivery crypto | Encrypt/decrypt round trip, commitment and hash checks, tamper rejection |
+| Artifacts | Filesystem store and an S3-compatible adapter against a mocked transport |
+| API surface | Route authorization for creator, buyer, and operator actions; malformed JSON → 400 |
+| Ops | Readiness summaries, env validation messages, idempotency replay/conflict, safe redirect paths |
 
----
+Not covered by automation: real Fiber node behaviour (exercised manually), a browser-driven end-to-end suite (performed manually with CDP during this build), and 48-hour auto-release timing (unit/worker tested only).
 
-## Testing and evidence
+## Status and limitations
 
-- **232 unit/route tests** across 27 files (`npm test`).
-- Type check + production build are CI gates.
-- The live testnet run is documented with the exact observed state transitions in [`docs/testnet-runbook.md`](docs/testnet-runbook.md).
-- Fiber behavior (async settlement, no auto-expiry of paid holds, TLC windows) is recorded in [`docs/fiber.md`](docs/fiber.md).
-- The UI sweep checks all routes at three viewports for overflow, console errors, failed requests, font/image loading.
+The product has been exercised end to end on CKB testnet in the deployed UI: create → pay → bond → deliver → approve → download → decrypt. See [`docs/testnet-runbook.md`](docs/testnet-runbook.md) for the recorded runs.
 
----
-
-## Known limitations (honest list)
-
-| Area | Limitation |
+| Area | Status |
 |---|---|
-| Payment UX | Testers need a Fiber wallet or the local `testnet:pay` helper; there is no hosted payer or card checkout |
-| Review window | The reconcile worker releases automatically after 48h when at least 1h of TLC settle buffer remains; otherwise it raises `ADMIN_ALERT`. Covered by decision and worker tests; not yet observed live (48h wait) |
-| Disputes | Buyer can open with a text reason; evidence upload and notifications are missing |
-| Bond seizure/payout | Implemented and unit-tested, but not executed against live Fiber |
-| RUSD | Unfunded/unproven; live path is CKB only |
-| Storage | Filesystem is the default; S3 adapter is unit-tested with a mock transport, not a real bucket |
-| Hosting | No public deployment, domain, CDN, or production reverse proxy committed |
-| Security | No rate limiting, CSRF middleware, or audit-event writer; operator token is entered in the browser tab |
-| Notifications | No email or chat notifications |
-| Fixtures | Mock states remain available by design and are labeled separately from live deals |
+| Creator accounts, sessions, capability links | Working, covered by tests |
+| Drafts, dual holds, delivery, approval, refund, seizure, disputes | Working, covered by tests and live runs |
+| Hosted payment and bond funding | Working; shared testnet wallet, capped at `HOSTED_PAY_MAX_USD_CENTS` |
+| Browser encryption, R2 storage, verified download | Working; ciphertext stored in R2 and decrypted locally in the deployed run |
+| 48h auto-release | Implemented and tested; **not yet observed live** (requires a 48-hour wait) |
+| Live receipts | Fixtures only; API deals have no printable receipt yet |
+| Dispute evidence | Text reason only; no file upload |
+| Notifications | None; parties poll the UI |
+| Rate limiting, CSRF middleware, audit-event writer | **Not implemented** |
+| RUSD, M-Pesa payout, card checkout, KYC, mainnet | **Not implemented** (post-hackathon) |
+| Hosting | Demo depends on a tailnet host running Fiber and the API; the machine must stay awake |
 
-### Post-hackathon, explicitly not in the UI
+**Trust boundary:** the API never receives plaintext. It stores ciphertext, the manifest, hashes, and an encrypted preimage. The buyer verifies the reveal locally before saving the file.
 
-- M-Pesa sandbox payout (Daraja/Safaricom); cash-out page/routes were removed.
-- Card checkout, KYC, fiat on/off-ramps, mainnet settlement.
-- Hosted-LSP wallets: evaluated in [`docs/fiber-lsp-sdk.md`](docs/fiber-lsp-sdk.md), not integrated. It requires Fiber v0.11 and an LSP operator.
 
----
+## Roadmap
+
+Ordered by value after the hackathon:
+
+1. **Live receipts** generated from real invoices, fees, and bond return.
+2. **Dispute evidence upload** and an operator dispute queue.
+3. **Notifications** (email or chat) for payment, delivery, approval, and review expiry.
+4. **Rate limiting, CSRF/origin checks, audit-event writer, and log redaction** before any public deployment.
+5. **M-Pesa sandbox payout** as a post-escrow withdrawal rail.
+6. **RUSD settlement** once the testnet UDT path is proven end to end.
+7. **Hosted-LSP wallets** so a tester does not need an operator-run Fiber node ([evaluation](docs/fiber-lsp-sdk.md)).
+8. **Mainnet readiness**: independent security review, key management, monitoring, and incident response.
+
+## Reviewer map
+
+This is a capability map, not an official event rubric (no rubric was provided in the repository).
+
+| Review area | What this project demonstrates | Where to verify |
+|---|---|---|
+| Problem relevance | A concrete trust gap in cross-border freelance work, with named affected users | [The problem](#the-problem), [docs/overview.md](docs/overview.md) |
+| Innovation | Escrow on Fiber hold invoices without deploying a smart contract, plus a committed delivery key | [Our solution](#our-solution), [docs/vault.md](docs/vault.md) |
+| Technical implementation | State machine, dual holds, reconcile worker, idempotency, browser crypto, tests | `src/server/deals/`, `npm test` |
+| Ecosystem integration | CKB testnet, Fiber RPC, R2 storage, Cloudflare Pages, Neon | [Architecture](#system-architecture), [docs/fiber.md](docs/fiber.md) |
+| Usability | Creator workspace, capability link, one-click testnet payment, download verification | [Live demo](https://holdly.pages.dev), screenshots above |
+| Impact | Lower per-deal cost than contract escrow; usable for small cross-border jobs | [Why this matters](#why-this-matters) |
 
 ## Documentation
 
-| Document | Read it for |
+| Document | Purpose |
 |---|---|
-| [`docs/README.md`](docs/README.md) | Documentation index and reading order |
-| [`docs/reviewer-guide.md`](docs/reviewer-guide.md) | 5-minute code and demo tour, what to verify |
-| [`docs/architecture.md`](docs/architecture.md) | Components, data model, state machine, trust boundaries |
-| [`docs/api.md`](docs/api.md) | Endpoint reference, auth, idempotency, errors |
-| [`docs/testnet-runbook.md`](docs/testnet-runbook.md) | Exact live CKB walkthrough and verified run |
-| [`docs/fiber.md`](docs/fiber.md) | Fiber behavior, public nodes, release builds, RUSD blocker |
-| [`docs/vault.md`](docs/vault.md) | Vault design, dual holds, key commitment, failure modes |
-| [`docs/deployment.md`](docs/deployment.md) | Environment, hosting, migrations, security checklist |
-| [`docs/cloudflare-pages.md`](docs/cloudflare-pages.md) | Import the UI into Cloudflare Pages with a same-origin API proxy |
-| [`docs/render.md`](docs/render.md) | Import the API Blueprint into Render, free worker trigger, Fiber caveats |
-| [`docs/getting-started.md`](docs/getting-started.md) | Fixture UI, API, and testnet setup from zero |
-| [`docs/fiber-lsp-sdk.md`](docs/fiber-lsp-sdk.md) | Hosted-LSP wallet SDK evaluation (not integrated) |
+| [docs/overview.md](docs/overview.md) | Product context, users, scope |
+| [docs/architecture.md](docs/architecture.md) | Components, data model, state machine, trust boundaries |
+| [docs/demo-guide.md](docs/demo-guide.md) | How to explore the deployed product |
+| [docs/development.md](docs/development.md) | Setup, services, scripts, troubleshooting |
+| [docs/security.md](docs/security.md) | Auth, secrets, data handling, limitations |
+| [docs/api.md](docs/api.md) | Every endpoint, auth model, errors |
+| [docs/reviewer-guide.md](docs/reviewer-guide.md) | Five-minute code tour |
+| [docs/testnet-runbook.md](docs/testnet-runbook.md) | Live CKB walkthrough and recorded runs |
+| [docs/fiber.md](docs/fiber.md) | Fiber behaviour, public nodes, release builds |
+| [docs/vault.md](docs/vault.md) | Deep dive on dual holds and the delivery key |
+| [docs/deployment.md](docs/deployment.md) | Deployment shape and environment |
+| [docs/cloudflare-pages.md](docs/cloudflare-pages.md) | UI hosting and same-origin proxy |
+| [docs/render.md](docs/render.md) | API hosting alternative and free reconcile cron |
+| [docs/tailnet-hosting.md](docs/tailnet-hosting.md) | Run the API beside Fiber with Tailscale Funnel |
 
----
+## Team and resources
 
-## License
+- **Build:** solo submission by the repository owner, [`@zynorr`](https://github.com/zynorr).
+- **Live demo:** [holdly.pages.dev](https://holdly.pages.dev) (testnet; the API runs on the operator's machine).
+- **Repository:** [github.com/zynorr/holdly](https://github.com/zynorr/holdly).
+- **Demo video:** not recorded yet.
 
-MIT — see [`LICENSE`](LICENSE). Testnet only; no real-money transactions.
+## Closing
 
-A separate no-bond deal (`AK8YH9UCZD9D`) was refunded through the operator route and ended `REFUNDED` with its Fiber invoice `CANCELLED`.
+Holdly is a small, complete escrow loop on real testnet rails: two hold invoices, a committed delivery key, and a buyer who can verify the file before keeping it.
+
+It is deliberately narrow. It does not claim to be a payment platform, a bank, or a production escrow service. What it does claim is that every step described above has been implemented, tested, and exercised on CKB testnet — and that the remaining work is written down instead of hidden.
+
+![Verified download result](docs/assets/screenshots/download-verified.png)

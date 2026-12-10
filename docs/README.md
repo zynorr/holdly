@@ -1,29 +1,45 @@
 # Documentation
 
-Read in this order.
+Start with the root [`README.md`](../README.md). Read these in order depending on what you need.
+
+## Learn the product
 
 | # | Document | Why |
 |---|---|---|
-| 1 | [`../README.md`](../README.md) | What Holdly is, what works, verified live evidence, limitations |
-| 2 | [`reviewer-guide.md`](reviewer-guide.md) | 5-minute demo and code tour for judges |
-| 3 | [`architecture.md`](architecture.md) | Components, data model, state machine, trust boundaries |
-| 4 | [`api.md`](api.md) | Every endpoint, auth model, idempotency, errors |
-| 5 | [`testnet-runbook.md`](testnet-runbook.md) | Exact live CKB walkthrough and the verified run |
-| 6 | [`fiber.md`](fiber.md) | Fiber behavior, public testnet nodes, release builds, RUSD blocker |
-| 7 | [`vault.md`](vault.md) | Deep dive: dual holds, commitment-first key, failure modes |
-| 8 | [`deployment.md`](deployment.md) | Environment variables, migrations, hosting shape, security checklist |
-| 9 | [`getting-started.md`](getting-started.md) | Fixture UI, API, and testnet setup from zero |
-| 10 | [`cloudflare-pages.md`](cloudflare-pages.md) | Deploy the UI on Cloudflare Pages with a same-origin API proxy |
-| 11 | [`render.md`](render.md) | Deploy the API on Render, free reconcile trigger, Fiber caveats |
-| 12 | [`tailnet-hosting.md`](tailnet-hosting.md) | Run the API beside Fiber and expose it with Tailscale Funnel |
-| 13 | [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) | Evaluation of hosted-LSP wallet SDKs (not integrated) |
+| 1 | [`../README.md`](../README.md) | Problem, solution, features, screenshots, architecture, setup, status |
+| 2 | [`overview.md`](overview.md) | Deeper product context, users, objectives, workflows, scope |
+| 3 | [`demo-guide.md`](demo-guide.md) | Five-minute walkthrough of the deployed app |
+| 4 | [`reviewer-guide.md`](reviewer-guide.md) | Code tour and the questions a judge is likely to ask |
+
+## Understand the system
+
+| # | Document | Why |
+|---|---|---|
+| 5 | [`architecture.md`](architecture.md) | Components, data model, state machine, trust boundaries |
+| 6 | [`vault.md`](vault.md) | Deep dive: dual holds, commitment-first key, failure modes |
+| 7 | [`api.md`](api.md) | Every endpoint, auth model, idempotency, errors |
+| 8 | [`security.md`](security.md) | Authentication, authorization, secrets, data handling, limitations |
+| 9 | [`fiber.md`](fiber.md) | Fiber behaviour, public testnet nodes, release builds, RUSD blocker |
+
+## Run and deploy
+
+| # | Document | Why |
+|---|---|---|
+| 10 | [`development.md`](development.md) | Setup, services, scripts, troubleshooting |
+| 11 | [`getting-started.md`](getting-started.md) | Short quickstart for the three run modes |
+| 12 | [`testnet-runbook.md`](testnet-runbook.md) | Live CKB walkthrough and recorded runs |
+| 13 | [`deployment.md`](deployment.md) | Deployment shape, environment, security checklist |
+| 14 | [`cloudflare-pages.md`](cloudflare-pages.md) | UI hosting with a same-origin API proxy |
+| 15 | [`render.md`](render.md) | API hosting alternative and free reconcile cron |
+| 16 | [`tailnet-hosting.md`](tailnet-hosting.md) | Run the API beside Fiber with Tailscale Funnel |
+| 17 | [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) | Evaluation of hosted-LSP wallet SDKs (not integrated) |
 
 ## Status vocabulary used in these docs
 
-- **Working** — implemented and exercised in this repo (tests and/or live run).
-- **Implemented, unit-tested** — code and tests exist, but the path was not executed live.
-- **Fixture** — local mock data only; no API/Fiber call.
+- **Working** — implemented and exercised in this repository (tests and/or a live run).
+- **Implemented, tested** — code and tests exist, but the path has not been executed live.
+- **Fixture** — local mock data only; no API or Fiber call.
 - **Not implemented** — no code path exists.
 - **Post-hackathon** — explicitly deferred and absent from the UI.
 
-When a document disagrees with the code, the code and the tests win. Please open an issue with the file and line.
+When a document disagrees with the code, the code and the tests win. Please open an issue with the file and the line.
