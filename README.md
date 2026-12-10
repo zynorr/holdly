@@ -6,7 +6,7 @@
 
 Escrow without a smart contract: two Fiber hold invoices, a committed delivery key, and a buyer who verifies the file before keeping it.
 
-[Live demo](https://holdly.pages.dev) · [Docs](docs/README.md) · [Demo guide](docs/demo-guide.md) · [Reviewer guide](docs/reviewer-guide.md)
+[Live demo](https://holdly.pages.dev) · [Demo video](demo/holdly-demo.mp4) · [Docs](docs/README.md) · [Demo guide](docs/demo-guide.md) · [Reviewer guide](docs/reviewer-guide.md)
 
 ![Tests](https://img.shields.io/badge/tests-267%20passing-146C43)
 ![Network](https://img.shields.io/badge/network-CKB%20testnet-B33F16)
@@ -64,7 +64,7 @@ The rules live in `src/server/deals/vaultService.ts`; the sequence diagram below
 
 ## Screenshots
 
-Real captures from the deployed app (deal `8IERNYRSCU8T`):
+Real captures from the deployed app (deal `8IERNYRSCU8T`). Prefer motion? Watch the [3-minute demo](demo/holdly-demo.mp4) with voiceover and English captions:
 
 [Landing](docs/assets/screenshots/landing.png) · [Sign-up](docs/assets/screenshots/signup.png) · [Checkout open](docs/assets/screenshots/checkout-open.png) · [Checkout paid](docs/assets/screenshots/checkout-paid.png) · [Bond funded](docs/assets/screenshots/bond-funded.png) · [Delivered](docs/assets/screenshots/delivered.png) · [Released](docs/assets/screenshots/released.png) · [Verified download](docs/assets/screenshots/download-verified.png) · [Live receipt](docs/assets/screenshots/live-receipt.png)
 
@@ -223,7 +223,7 @@ The API never receives plaintext: it stores ciphertext, manifest, hashes and an 
 
 ## Team and links
 
-Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: not recorded yet.
+Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [holdly-demo.mp4](demo/holdly-demo.mp4) (3 minutes, voiceover + captions).
 
 [Live demo](https://holdly.pages.dev) · [Repository](https://github.com/zynorr/holdly) · [Docs index](docs/README.md)
 

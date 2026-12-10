@@ -36,3 +36,12 @@ scripts/fiber-spike/.env.local
 .live-*
 tools/
 .ux-evidence/
+
+# Demo video intermediates (final mp4 and srt are committed)
+demo/raw/
+demo/audio/
+demo/work/
+demo/downloads/
+demo/*.log
+tools/demo-profile*
+

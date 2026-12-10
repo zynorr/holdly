@@ -2,6 +2,8 @@
 
 **https://holdly.pages.dev** — testnet only. The API runs beside two Fiber nodes on the operator's machine; `/demo` and fixture pages work even when it is offline.
 
+Prefer a video? [`demo/holdly-demo.mp4`](../demo/holdly-demo.mp4) is a 3-minute walkthrough with voiceover and English captions.
+
 ## Two-minute look
 
 - `/` — problem framing and the fee model (4.5% buyer + 3% creator; bond is separate).
