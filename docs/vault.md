@@ -89,7 +89,7 @@ DELIVERED
 Additional paths:
 
 - Bond never funded within the funding window → `REFUNDED`; payment hold cancelled; bond invoice cancelled.
-- Delivery deadline missed with no delivery → `REFUNDED`; payment refunded and funded bond seized for the buyer.
+- Delivery deadline missed with no delivery → `REFUNDED`; payment refunded and the funded bond seized (the buyer payout is a separate operator step).
 - Payment invoice expires before payment → `EXPIRED`.
 - Bond settles before the payment decision → `ADMIN_ALERT` (never guess).
 

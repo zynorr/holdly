@@ -34,7 +34,7 @@ Holdly does not require either party to understand Fiber. The creator sees a dea
 Holdly uses **two Fiber hold invoices** and a **committed delivery key**:
 
 - The payment hold is created with a payment hash but no preimage. It can be settled only by the release path, or cancelled to refund.
-- The bond hold is funded by the creator. On a missed delivery deadline it is seized and paid to the buyer.
+- The bond hold is funded by the creator. On a missed delivery deadline it is seized; an operator then pays the seized bond to the buyer in a separate Fiber payment.
 - The creator encrypts the deliverable in the browser with a random 32-byte key `K`, and commits `SHA-256(K)` when preparing the payment hold.
 - On release, `K` is revealed. The buyer fetches the ciphertext, checks the commitment, decrypts locally with AES-256-GCM, and verifies the plaintext hash and size before saving.
 
@@ -59,7 +59,7 @@ No smart contract is deployed. The escrow rules live in the vault service and th
 |---|---|
 | Buyer does nothing after delivery | Worker releases after the 48h review window if at least 1h of TLC life remains; otherwise `ADMIN_ALERT` |
 | Buyer disputes | Deal moves to `DISPUTED`; an operator resolves to release or refund |
-| Creator never delivers | At the delivery deadline the payment is refunded and the bond is seized and paid to the buyer |
+| Creator never delivers | At the delivery deadline the payment is refunded and the bond is seized; an operator pays the seized bond to the buyer |
 | Bond never funded | The buyer's hold is cancelled and the deal is refunded |
 | Payment expires before it is paid | Deal `EXPIRED` |
 | Settlement cannot complete in time | `ADMIN_ALERT`; no state is guessed |

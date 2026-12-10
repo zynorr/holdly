@@ -594,5 +594,5 @@ For a 7-day hold, add `--final-expiry-delta 604800000` to `new_invoice` and use 
 
 - **CKB mechanics: pass.** Hold → `Received` → settle → `Paid`; cancel → `Cancelled` + refund; unpaid → `Expired`; 7-day hold works.
 - **RUSD: not yet proven.** Needs 20+ testnet RUSD in the buyer node. This is the only open spike item.
-- **Vault: not yet proven live.** The dual-hold bond flow and encrypted delivery are implemented and unit-tested, but no live run has funded both holds or completed a key-reveal round trip. Bond seizure payout is a separate, non-atomic Fiber payment.
+- **Vault: proven live.** The dual-hold bond flow, encrypted delivery, release, key reveal, and buyer decrypt were exercised end to end on CKB testnet (deal `19BCJTBJV7ZS`). Automatic review-window release is implemented and covered by decision/worker tests but has not been observed live. Bond seizure payout remains a separate, non-atomic Fiber payment.
 - **Product rule:** never rely on invoice expiry after `Received`. Set a 7-day hold, read the actual TLC expiry, and call `cancel_invoice` at the hold deadline.

@@ -14,7 +14,7 @@ The UI is a static build on Cloudflare Pages. `/api/*` is proxied to the API, wh
 
 | Page | What to look at |
 |---|---|
-| `/` | Problem framing, 7.5% buyer fee math, bond explained separately from the buyer total |
+| `/` | Problem framing, 4.5% buyer fee + 3% creator fee (7.5% all-in), bond explained separately from the buyer total |
 | `/demo` | All nine deal states side by side, each labelled as a fixture |
 | `/d/tok-fjord-await` | Buyer view: fees, bond terms, delivery key commitment |
 | `/admin` | Operator console; live actions need the operator token, the fixture table does not |
@@ -36,7 +36,7 @@ You need one account and one browser. Open the buyer link in a second tab.
 ### 2. Create a deal
 
 1. Click **Create deal**.
-2. Keep the default `$25` amount, or enter any small value. The shared wallet covers roughly `$350` total, so keep test deals small.
+2. Keep the default `$25` amount, or enter any small value. The shared payer node holds about 399 CKB, so keep test deals well under `$300`.
 3. Submit.
 
 **Observe:** the success card shows the API draft ID and a buyer link with `#k=…`. The capability is shown once.
@@ -54,7 +54,7 @@ You need one account and one browser. Open the buyer link in a second tab.
 2. Click **Open testnet checkout**.
 3. Click **Pay from shared testnet wallet** once.
 
-**Observe:** within a few seconds the invoice becomes `RECEIVED` and the deal badge changes to **Awaiting bond**. The shared payer node sends the payment; the merchant node records receipt.
+**Observe:** within about 30 seconds the invoice becomes `RECEIVED` and the deal badge changes to **Awaiting bond**. The shared payer node sends the payment; the merchant node records receipt.
 
 ### 5. Fund the bond
 

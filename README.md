@@ -22,7 +22,7 @@ A buyer pays into a CKB Fiber hold invoice, the creator posts a delivery bond, a
 
 ## Overview
 
-Holdly is a working escrow product for freelance deliverables, implemented on CKB **Fiber hold invoices** instead of a deployed smart contract. A creator creates a deal and gets a shareable buyer link. The buyer pays into a hold invoice that the merchant node cannot settle on its own. The creator locks a separate 15% bond, submits an encrypted deliverable whose key is committed as `SHA-256(K)`, and the buyer reviews it. Approval settles the payment, returns the bond, and releases `K`; the buyer decrypts the file in the browser and verifies the commitment, ciphertext hash, and plaintext hash before saving it. Refunds, bond seizure, and disputes run through the same vault.
+Holdly is a working escrow product for freelance deliverables, implemented on CKB **Fiber hold invoices** instead of a deployed smart contract. Fiber is Nervos' payment-channel network; a hold invoice locks the payer's funds until the merchant settles with a preimage or cancels to refund. A creator creates a deal and gets a shareable buyer link. The buyer pays into a hold invoice that the merchant node cannot settle on its own. The creator locks a separate 15% bond, submits an encrypted deliverable whose key is committed as `SHA-256(K)`, and the buyer reviews it. Approval settles the payment, returns the bond, and releases `K`; the buyer decrypts the file in the browser and verifies the commitment, ciphertext hash, and plaintext hash before saving it. Refunds, bond seizure, and disputes run through the same vault.
 
 The repository contains the whole product: a React UI, an Express API, a Prisma/PostgreSQL vault, a reconcile worker, a Fiber RPC client, browser-side AES-256-GCM delivery encryption, and tests for the money paths. It has been exercised end to end on CKB testnet.
 
@@ -52,12 +52,25 @@ No smart contract is deployed. The escrow semantics live in the vault service an
 
 ## Why this matters
 
-Fiber hold invoices give escrow-like guarantees with near-instant, low-fee CKB testnet settlement and **no contract deployment**. That makes a per-deal escrow practical for the long tail of freelance work: a $50 logo, a $300 landing page, a $1,000 brand package.
+Fiber hold invoices give escrow-like guarantees with fast, low-fee CKB testnet settlement and **no contract deployment**. That makes a per-deal escrow practical for the long tail of freelance work: a $50 logo, a $300 landing page, a $1,000 brand package.
 
 For a creator, the product answers one question: *will I be paid if I hand over the work?* For a buyer: *can I get my money back if the work never arrives?* Holdly answers both with two hold invoices, a bond, and a delivery key that only becomes usable after release.
 
 
 ---
+
+## Glossary
+
+| Term | Meaning in this project |
+|---|---|
+| **Fiber** | Nervos' payment-channel network on CKB. Payments move off-chain and settle on-chain. |
+| **CKB** | Nervos' Layer 1 chain and native asset. Holdly settles testnet CKB. |
+| **RUSD** | A stablecoin UDT on CKB. Settlement with RUSD is not implemented here. |
+| **Hold invoice** | A Fiber invoice created with a payment hash but no preimage. The payer's funds stay locked until the merchant settles with the preimage or cancels the invoice. |
+| **Preimage (`K`)** | The secret whose SHA-256 hash is the invoice's payment hash. Revealing it lets the merchant settle. |
+| **TLC** | Time-locked contract: the HTLC-style output that carries a pending payment and expires at a fixed time. |
+| **Capability link** | `/d/<publicId>#k=<token>` — the buyer's bearer credential for one deal. |
+| **Bond** | A second hold invoice funded by the creator (15% of the deal), returned on release or seized after a missed deadline. |
 
 ## Key features
 
@@ -85,37 +98,19 @@ Everything below is implemented in this repository. The **Evidence** column poin
 
 ## Product preview
 
-Screenshots below are real captures of the deployed application during a verified testnet run (deal `8IERNYRSCU8T`).
+These are real captures from the deployed application during a verified testnet run (deal `8IERNYRSCU8T`). They are linked instead of embedded so the README stays fast; each opens the full-size image.
 
-### Landing page
+| Screen | Screenshot |
+|---|---|
+| Landing page | [landing.png](docs/assets/screenshots/landing.png) |
+| Creator sign-up | [signup.png](docs/assets/screenshots/signup.png) |
+| Buyer checkout — invoice open | [checkout-open.png](docs/assets/screenshots/checkout-open.png) |
+| Checkout after the hosted payment | [checkout-paid.png](docs/assets/screenshots/checkout-paid.png) |
+| Bond funded, funds locked | [bond-funded.png](docs/assets/screenshots/bond-funded.png) |
+| Encrypted delivery submitted | [delivered.png](docs/assets/screenshots/delivered.png) |
+| Released after buyer approval | [released.png](docs/assets/screenshots/released.png) |
+| Download verified and decrypted locally | [download-verified.png](docs/assets/screenshots/download-verified.png) |
 
-![Holdly landing page](docs/assets/screenshots/landing.png)
-
-### Creator sign-up
-
-![Creator sign-up form](docs/assets/screenshots/signup.png)
-
-### Buyer checkout — invoice open
-
-![Buyer checkout with an open Fiber hold invoice](docs/assets/screenshots/checkout-open.png)
-
-### After one click on the hosted payer
-
-![Checkout after payment: invoice received, awaiting bond](docs/assets/screenshots/checkout-paid.png)
-
-### Bond funded, funds locked
-
-![Creator deal page with both holds locked](docs/assets/screenshots/bond-funded.png)
-
-### Encrypted delivery submitted
-
-![Delivered state with ciphertext metadata](docs/assets/screenshots/delivered.png)
-
-### Released after buyer approval
-
-![Released state with key revealed](docs/assets/screenshots/released.png)
-
-### Download verified and decrypted locally
 
 
 ---
@@ -156,8 +151,8 @@ sequenceDiagram
     P->>M: hold TLC
     API->>M: get_invoice -> Received
     W->>M: list_channels + get_invoice
-    W->>API: requestBondHold
-    API->>M: new_invoice(bond)
+    W->>M: new_invoice(bond)
+    W->>DB: AWAITING_BOND, bond invoice OPEN
     C->>UI: Fund the bond
     UI->>API: POST /vault/pay { role: BOND }
     W->>DB: FUNDS_LOCKED
@@ -174,7 +169,8 @@ sequenceDiagram
         UI->>API: GET key + ciphertext
         UI->>UI: verify commitment, hashes, AES-GCM, size
     else Review window elapses
-        W->>API: release automatically (>= 1h TLC buffer)
+        W->>M: settle_invoice(K) (>= 1h TLC buffer)
+        W->>DB: RELEASED, bond RETURNED
     else Buyer disputes
         B->>UI: Open dispute with a reason
         UI->>API: POST /vault/dispute
@@ -459,5 +455,3 @@ This is a capability map, not an official event rubric (no rubric was provided i
 Holdly is a small, complete escrow loop on real testnet rails: two hold invoices, a committed delivery key, and a buyer who can verify the file before keeping it.
 
 It is deliberately narrow. It does not claim to be a payment platform, a bank, or a production escrow service. What it does claim is that every step described above has been implemented, tested, and exercised on CKB testnet — and that the remaining work is written down instead of hidden.
-
-![Verified download result](docs/assets/screenshots/download-verified.png)
