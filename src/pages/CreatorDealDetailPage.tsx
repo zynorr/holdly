@@ -90,10 +90,12 @@ export function CreatorDealDetailPage() {
   const [liveDeal, setLiveDeal] = useState<Deal | null>(null);
   const [liveVault, setLiveVault] = useState<VaultProjection | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveLoading, setLiveLoading] = useState(() => Boolean(id && !mockDeal));
 
   useEffect(() => {
     if (!id || mockDeal) return;
     let cancelled = false;
+    setLiveLoading(true);
     void (async () => {
       try {
         if (!(await hasCreatorAccess())) {
@@ -107,6 +109,8 @@ export function CreatorDealDetailPage() {
         setLiveDeal(mapLiveDeal(apiDeal, vault));
       } catch (error) {
         if (!cancelled) setLiveError(error instanceof Error ? error.message : 'Unable to load the live deal.');
+      } finally {
+        if (!cancelled) setLiveLoading(false);
       }
     })();
     return () => {
@@ -160,6 +164,15 @@ export function CreatorDealDetailPage() {
   const [bondError, setBondError] = useState<string | null>(null);
   const [bondFunding, setBondFunding] = useState(false);
   const [bondPayError, setBondPayError] = useState<string | null>(null);
+
+  if (!deal && liveLoading) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 space-y-3">
+        <h1 className="font-display text-4xl font-extrabold text-[#14100E]">Loading deal…</h1>
+        <p className="text-sm text-[#574E47]">Fetching the live deal and its vault state.</p>
+      </div>
+    );
+  }
 
   if (!deal) {
     return (
