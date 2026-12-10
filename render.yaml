@@ -1,0 +1,58 @@
+services:
+  - type: web
+    name: holdly-api
+    runtime: node
+    plan: free
+    region: ohio
+    branch: main
+    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy
+    startCommand: npm run start:server
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: FIBER_RPC_URL
+        sync: false
+      - key: FIBER_BUYER_RPC_URL
+        sync: false
+      - key: PREIMAGE_ENCRYPTION_KEY
+        sync: false
+      - key: PREIMAGE_KEY_VERSION
+        value: v1
+      - key: VAULT_OPERATOR_TOKEN
+        sync: false
+      - key: RECONCILE_TRIGGER_TOKEN
+        sync: false
+      - key: CREATOR_API_TOKEN
+        sync: false
+      - key: CREATOR_API_USER_ID
+        sync: false
+      - key: SESSION_TTL_HOURS
+        value: "168"
+      - key: DELIVERY_STORAGE_DRIVER
+        value: s3
+      - key: DELIVERY_S3_ENDPOINT
+        sync: false
+      - key: DELIVERY_S3_REGION
+        value: auto
+      - key: DELIVERY_S3_BUCKET
+        sync: false
+      - key: DELIVERY_S3_ACCESS_KEY_ID
+        sync: false
+      - key: DELIVERY_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: DELIVERY_S3_FORCE_PATH_STYLE
+        value: "true"
+      - key: LOG_LEVEL
+        value: info
+
+# Render free web services do not include background workers.
+# Reconcile is triggered by .github/workflows/reconcile.yml using
+# RECONCILE_TRIGGER_TOKEN. If you upgrade to a paid worker, use:
+#   type: worker
+#   startCommand: npm run worker:reconcile

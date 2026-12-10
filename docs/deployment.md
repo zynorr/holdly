@@ -144,6 +144,12 @@ The UI is ready to import into Cloudflare Pages. Build `npm run build`, output `
 
 Do not add `VITE_CREATOR_API_TOKEN` to Pages; use creator sessions through the proxy.
 
-## 10. What is not built
+## 10. API on Render
+
+`render.yaml` imports as a Render Blueprint for a free API web service. It runs migrations at build time and uses S3/R2 for artifacts. Free Render has no background worker, so `.github/workflows/reconcile.yml` calls `POST /api/internal/reconcile` every 5 minutes with `RECONCILE_TRIGGER_TOKEN`.
+
+Render cannot install Tailscale. `FIBER_RPC_URL` must be publicly reachable from Render, or the API will run with `fiber: down` and Fiber actions will fail. Full setup and caveats: [`render.md`](render.md).
+
+## 11. What is not built
 
 Public deployment config, CDN, CI/CD deployment, card checkout, KYC, M-Pesa sandbox payout, RUSD, fiat on/off-ramps, hosted-LSP wallets, email notifications, automatic review-window release, dispute evidence upload, and a production audit pipeline.

@@ -4,7 +4,7 @@
 _Held until delivered. Bonded until it is. Encrypted until paid._
 
 [![CI](https://github.com/zynorr/holdly/actions/workflows/ci.yml/badge.svg)](https://github.com/zynorr/holdly/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-229%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-232%20passing-brightgreen)
 ![Fiber](https://img.shields.io/badge/Fiber-v0.10.1-blue)
 ![Network](https://img.shields.io/badge/CKB-testnet-orange)
 
@@ -191,7 +191,7 @@ Self-hosting Fiber? Use the **release tarball**, not a debug build. Public testn
 
 ## Testing and evidence
 
-- **229 unit/route tests** across 26 files (`npm test`).
+- **232 unit/route tests** across 27 files (`npm test`).
 - Type check + production build are CI gates.
 - The live testnet run is documented with the exact observed state transitions in [`docs/testnet-runbook.md`](docs/testnet-runbook.md).
 - Fiber behavior (async settlement, no auto-expiry of paid holds, TLC windows) is recorded in [`docs/fiber.md`](docs/fiber.md).
@@ -235,6 +235,7 @@ Self-hosting Fiber? Use the **release tarball**, not a debug build. Public testn
 | [`docs/vault.md`](docs/vault.md) | Vault design, dual holds, key commitment, failure modes |
 | [`docs/deployment.md`](docs/deployment.md) | Environment, hosting, migrations, security checklist |
 | [`docs/cloudflare-pages.md`](docs/cloudflare-pages.md) | Import the UI into Cloudflare Pages with a same-origin API proxy |
+| [`docs/render.md`](docs/render.md) | Import the API Blueprint into Render, free worker trigger, Fiber caveats |
 | [`docs/getting-started.md`](docs/getting-started.md) | Fixture UI, API, and testnet setup from zero |
 | [`docs/fiber-lsp-sdk.md`](docs/fiber-lsp-sdk.md) | Hosted-LSP wallet SDK evaluation (not integrated) |
 

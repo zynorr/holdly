@@ -14,7 +14,8 @@ Read in this order.
 | 8 | [`deployment.md`](deployment.md) | Environment variables, migrations, hosting shape, security checklist |
 | 9 | [`getting-started.md`](getting-started.md) | Fixture UI, API, and testnet setup from zero |
 | 10 | [`cloudflare-pages.md`](cloudflare-pages.md) | Deploy the UI on Cloudflare Pages with a same-origin API proxy |
-| 11 | [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) | Evaluation of hosted-LSP wallet SDKs (not integrated) |
+| 11 | [`render.md`](render.md) | Deploy the API on Render, free reconcile trigger, Fiber caveats |
+| 12 | [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) | Evaluation of hosted-LSP wallet SDKs (not integrated) |
 
 ## Status vocabulary used in these docs
 

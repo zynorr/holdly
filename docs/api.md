@@ -77,6 +77,12 @@ All require `x-holdly-operator-token` matching `VAULT_OPERATOR_TOKEN`. If the en
 | POST | `/api/deals/:publicId/vault/bond-payout` | `{ buyerInvoice }` | Second leg after seizure; retry-safe |
 | POST | `/api/deals/:publicId/vault/dispute/resolve` | `{ resolution: "release"\|"refund", note? }` | Reuses release/refund; restores `DISPUTED` on failure |
 
+## Internal reconcile trigger
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| POST | `/api/internal/reconcile` | `x-holdly-reconcile-token` | Runs one reconcile pass. Disabled with `403` unless `RECONCILE_TRIGGER_TOKEN` is configured. Used by the GitHub Actions cron when Render has no paid worker. |
+
 ## Idempotency behavior
 
 - Only `POST` requests with the header are affected.
