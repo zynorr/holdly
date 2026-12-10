@@ -4,7 +4,7 @@
 
 **Escrow links for cross-border creative work. Held until delivered.**
 
-Buyer pays a CKB Fiber hold invoice. Creator posts a 15% bond. The deliverable stays encrypted until release; the buyer then verifies and decrypts it locally.
+Escrow without a smart contract: two Fiber hold invoices, a committed delivery key, and a buyer who verifies the file before keeping it.
 
 [Live demo](https://holdly.pages.dev) · [Docs](docs/README.md) · [Demo guide](docs/demo-guide.md) · [Reviewer guide](docs/reviewer-guide.md)
 
@@ -19,28 +19,29 @@ Buyer pays a CKB Fiber hold invoice. Creator posts a 15% bond. The deliverable s
 
 ## What it is
 
-Holdly is a working escrow product for freelance deliverables. It uses two **Fiber hold invoices** and a **committed delivery key** instead of a deployed smart contract. Fiber is Nervos' payment-channel network on CKB; a hold invoice locks the payer's funds until the merchant settles with a preimage or cancels to refund.
+Holdly is escrow for freelance work paid across borders. The buyer's payment and the creator's 15% bond are held in two **Fiber hold invoices** on CKB, and the deliverable stays encrypted until release.
 
-A creator creates a deal and shares a capability link. The buyer's payment and the creator's bond stay locked until delivery, approval, refund, or seizure. All money paths run through one vault service with tests.
+Fiber is Nervos' payment-channel network. A hold invoice locks the payer's funds until the merchant settles with the preimage (the secret whose hash is the invoice's payment hash) or cancels to refund. Holdly keeps the escrow rules in one vault service, so no smart contract is deployed per deal: escrow costs a payment, not a deployment.
 
 ## The problem
 
-- The client will not pay before seeing the work; the creator will not hand it over before being paid.
-- Platform escrow adds fees, payout delays, account requirements and custody risk.
-- Smart-contract escrow needs a wallet, gas and bytecode review most freelancers will never do.
+Freelancers and clients agree on one rule — payment after delivery — but neither can move first safely.
 
-The users are independent designers, developers, writers and small studios working with clients in another country — amounts too small for a lawyer, too large to lose.
+- **Platform escrow** takes custody: fees, payout delays, account requirements, and disputes decided by someone else.
+- **Contract escrow** removes custody but adds a wallet, gas, a deployed contract and bytecode review per deal.
+
+The people affected are independent designers, developers, writers and small studios paid across borders. The amounts are usually too small to justify a lawyer and too large to write off.
 
 ## Our solution
 
-1. Creator creates a deal; the link is `/d/<publicId>#k=<token>`, and only `SHA-256(token)` is stored.
-2. Buyer pays a hold invoice created with a **payment hash only**. The merchant cannot settle it without the preimage; it can cancel it to refund.
-3. Creator funds a separate **15% bond** hold. A creator who never delivers loses it.
-4. Creator uploads AES-256-GCM ciphertext. The key `K` was committed earlier as `SHA-256(K)`.
-5. Buyer approves: payment settles, bond returns, `K` is revealed. The buyer downloads the ciphertext, verifies commitment, ciphertext hash, AES-GCM tag, plaintext hash and size, then saves the file.
-6. If the buyer does nothing, the worker releases after the **48-hour review window** when at least one hour of TLC life remains. A dispute or an operator stops that path.
+Four decisions carry the product:
 
-No contract is deployed. The escrow rules live in `src/server/deals/vaultService.ts`, which keeps the surface small enough to review.
+1. **Both sides have money at stake.** The buyer's payment and the creator's 15% bond are separate holds. A creator who never delivers loses the bond; nothing starts until the buyer pays.
+2. **The merchant cannot settle unilaterally.** The payment invoice is created with a payment hash and no preimage. Only the release path supplies it, and it must hash to the invoice's payment hash.
+3. **The work is sealed before delivery.** The creator encrypts with a random key `K`, commits `SHA-256(K)` when preparing the hold, and uploads only ciphertext. Release reveals `K`; the buyer checks the commitment and decrypts locally.
+4. **Every outcome is defined.** Approve, 48-hour auto-release, dispute, refund, seizure — each is a state transition with an actor and a guard, not an operator's default judgement.
+
+The rules live in `src/server/deals/vaultService.ts`; the sequence diagram below shows the order they run in.
 
 ## What works
 
