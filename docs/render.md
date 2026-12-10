@@ -54,6 +54,14 @@ This writes `.env.render` with `DATABASE_URL`, the existing preimage/operator to
 
 `PORT` is injected by Render; do not set it.
 
+### Validate before importing
+
+```bash
+npm run render:check
+```
+
+It checks that `.env.render` has no `<placeholders>`, that `DATABASE_URL` is a public host with `sslmode=require`, that the S3 keys are present, and that `NODE_ENV` / `DELIVERY_STORAGE_DRIVER` match production. It also warns when the Fiber URLs are local or tailnet addresses, because Render cannot reach those. Values are never printed.
+
 ## 3. Free-tier limits
 
 - The free web service **sleeps after 15 minutes** without traffic; the first request after sleep is slow.
@@ -116,3 +124,49 @@ curl -fsS https://<service>.onrender.com/api/ready
 ## 7. Caveats
 
 No rate limiting, CSRF middleware, audit-event writer, or production notifications. Render free is a demo host, not a production escrow deployment.
+
+## 8. Troubleshooting
+
+### Build fails: `P1012 … Environment variable not found: DATABASE_URL`
+
+Two things are wrong at the same time:
+
+1. `DATABASE_URL` is not set on the service. The Blueprint marks it `sync: false`, so Render never fills it automatically.
+2. The service is still running an older build command that ends with `npx prisma migrate deploy`. Migrations need `DATABASE_URL`, and this repository moved them to the start command in commit `2981a7e`.
+
+Fix:
+
+1. **Environment** → add `DATABASE_URL` (copy it from `.env.render`) → **Save**.
+2. **Settings → Build & Deploy**:
+   - **Build Command:** `npm ci && npx prisma generate`
+   - **Start Command:** `npm run db:migrate && npm run start:server`
+3. **Manual Deploy → Deploy latest commit**.
+
+`npm ci` also runs `postinstall: prisma generate`, so the Prisma client exists even if the explicit `npx prisma generate` is removed.
+
+### Confirm the service uses the current commands
+
+A Blueprint applies its `buildCommand` / `startCommand` only when the service is created or the Blueprint is synced. Editing `render.yaml` does not retroactively change an existing service.
+
+Open **Service → Settings → Build & Deploy**. It must show:
+
+```
+Build: npm ci && npx prisma generate
+Start: npm run db:migrate && npm run start:server
+```
+
+If the build command still ends with `npx prisma migrate deploy`, either edit it by hand or use **Blueprints → holdly → Sync**.
+
+### Why devDependencies are installed in production
+
+`tsx` runs the TypeScript server and `prisma` applies migrations, but both are devDependencies. npm defaults to `omit=dev` when `NODE_ENV=production`, so `.npmrc` in this repository pins `include=dev`. Without it the service builds and then fails at start with `tsx: not found`.
+
+The Render build log shows the effect: **~173 packages** without devDependencies versus **~202** with them.
+
+### Startup exits immediately after deploy
+
+The start command is chained with `&&`: a failed `prisma migrate deploy` prevents the server from starting. Check the deploy log for the Prisma error; the usual causes are a wrong `DATABASE_URL`, a Neon project that is suspended, or a missing `sslmode=require`.
+
+### `/api/ready` returns 503 but the service runs
+
+Read the `checks` object in the response. `fiber: fail` means `FIBER_RPC_URL` is unreachable from Render (localhost and tailnet addresses always fail). `artifactStorage: fail` means the S3 values are wrong; run a direct R2 probe before redeploying.
