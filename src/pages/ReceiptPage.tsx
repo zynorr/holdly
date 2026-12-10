@@ -371,4 +371,3 @@ function FixtureReceipt({ deal, preview }: { deal: Deal; preview: string | null 
     </div>
   );
 }
-
