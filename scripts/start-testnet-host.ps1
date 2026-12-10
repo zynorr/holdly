@@ -56,5 +56,6 @@ Write-Host "Worker  pid $($worker.Id)"
 Write-Host 'Logs    .testnet-host.api.log / .testnet-host.worker.log'
 Write-Host ''
 Write-Host 'Next:'
-Write-Host "  tailscale funnel $Port on"
-Write-Host "  Cloudflare Pages API_ORIGIN=https://<machine>.<tailnet>.ts.net:$Port"
+Write-Host "  tailscale funnel --bg --yes $Port   # serves on public port 443"
+Write-Host '  tailscale funnel status             # prints the stable URL'
+Write-Host '  Cloudflare Pages API_ORIGIN=https://<machine>.<tailnet>.ts.net'

@@ -43,11 +43,11 @@ npm run testnet:host:stop
 ## 3. Expose the API
 
 ```powershell
-tailscale funnel 8443 on
+tailscale funnel --bg --yes 8443
 tailscale funnel status
 ```
 
-The URL is `https://<machine>.<tailnet>.ts.net:8443`. Funnel only accepts ports 443, 8443, and 10000; that is why the launcher uses 8443.
+The stable URL is `https://<machine>.<tailnet>.ts.net` — `funnel` serves on public **443** by default, so there is no port suffix. Add `--https=8443` before the target if you specifically need the port variant.
 
 **Never funnel 8227 or 8237.** Fiber RPC has no authentication of its own.
 
