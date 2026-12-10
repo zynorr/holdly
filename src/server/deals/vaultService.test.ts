@@ -572,6 +572,19 @@ describe('vaultService disputes', () => {
     expect(repo.events.filter((event) => event.type === 'DISPUTE_OPENED')).toHaveLength(1);
   });
 
+  it('stores buyer evidence with the dispute and exposes it in the projection', async () => {
+    const { repo, service } = seedDisputable();
+    const evidence = 'https://example.test/evidence/brief-v2.pdf';
+
+    const vault = await service.openDispute('DISPUTE', {
+      reason: 'Delivered files do not match the agreed brief.',
+      evidence,
+    });
+
+    expect(vault.dispute).toMatchObject({ evidence });
+    expect(await repo.getDispute('id-DISPUTE')).toMatchObject({ evidence });
+  });
+
   it('refuses disputes before delivery and for short reasons', async () => {
     const { repo, service } = seedDisputable();
     repo.seedDeal({ publicId: 'EARLY', status: 'AWAITING_PAYMENT', creatorId: 'creator-1' });

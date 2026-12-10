@@ -152,10 +152,22 @@ export interface VaultLedgerCreate {
 export interface VaultDisputeRecord {
   dealId: string;
   reason: string | null;
+  /** Free-text references or links the buyer supplied; files are not uploaded. */
+  evidence: string | null;
   status: 'OPEN' | 'RESOLVED_RELEASE' | 'RESOLVED_REFUND';
   resolutionNote: string | null;
   resolvedBy: string | null;
   resolvedAt: Date | null;
+  createdAt: Date;
+}
+
+/** Operator read model for the open-dispute queue. */
+export interface OpenDisputeSummary {
+  publicId: string;
+  title: string;
+  dealStatus: DealState;
+  reason: string | null;
+  evidence: string | null;
   createdAt: Date;
 }
 
@@ -173,9 +185,10 @@ export interface VaultRepository {
   updateInvoice(paymentHash: string, patch: VaultInvoicePatch): Promise<void>;
   updateDeal(dealId: string, patch: VaultDealPatch): Promise<void>;
   createDelivery(input: VaultDeliveryCreate): Promise<void>;
-  createDispute(input: { dealId: string; reason: string | null }): Promise<void>;
+  createDispute(input: { dealId: string; reason: string | null; evidence?: string | null }): Promise<void>;
   updateDispute(dealId: string, patch: VaultDisputePatch): Promise<void>;
   getDispute(dealId: string): Promise<VaultDisputeRecord | null>;
+  listOpenDisputes(limit: number): Promise<OpenDisputeSummary[]>;
   appendEvent(input: VaultEventCreate): Promise<void>;
   appendLedgerEntry(input: VaultLedgerCreate): Promise<void>;
 }
@@ -232,6 +245,7 @@ export interface VaultProjection {
   } | null;
   dispute: {
     reason: string | null;
+    evidence: string | null;
     status: VaultDisputeRecord['status'];
     resolutionNote: string | null;
   } | null;
@@ -314,6 +328,7 @@ export function toVaultProjection(deal: VaultDealRecord): VaultProjection {
     dispute: deal.dispute
       ? {
           reason: deal.dispute.reason,
+          evidence: deal.dispute.evidence,
           status: deal.dispute.status,
           resolutionNote: deal.dispute.resolutionNote,
         }
@@ -337,7 +352,7 @@ export interface VaultService {
   submitDelivery(publicId: string, input: SubmitDeliveryInput): Promise<VaultProjection>;
   release(publicId: string): Promise<VaultProjection>;
   refund(publicId: string): Promise<VaultProjection>;
-  openDispute(publicId: string, input: { reason?: string | null }): Promise<VaultProjection>;
+  openDispute(publicId: string, input: { reason?: string | null; evidence?: string | null }): Promise<VaultProjection>;
   resolveDispute(
     publicId: string,
     input: { resolution: 'release' | 'refund'; note?: string | null; operator: string },
@@ -817,15 +832,19 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
 
   async function openDispute(
     publicId: string,
-    input: { reason?: string | null },
+    input: { reason?: string | null; evidence?: string | null },
   ): Promise<VaultProjection> {
     const deal = await requireDeal(publicId);
     const reason = input.reason?.trim() || null;
+    const evidence = input.evidence?.trim() || null;
     if (reason !== null && reason.length < 10) {
       throw new AppError('VALIDATION_ERROR', 'dispute reason must be at least 10 characters', 400);
     }
     if (reason !== null && reason.length > 2_000) {
       throw new AppError('VALIDATION_ERROR', 'dispute reason must be at most 2000 characters', 400);
+    }
+    if (evidence !== null && evidence.length > 2_000) {
+      throw new AppError('VALIDATION_ERROR', 'dispute evidence must be at most 2000 characters', 400);
     }
 
     const existing = await repo.getDispute(deal.id);
@@ -838,13 +857,13 @@ export function createVaultService(deps: VaultServiceDeps): VaultService {
       throw invalidState(`a dispute cannot be opened in ${deal.status}`);
     }
 
-    await repo.createDispute({ dealId: deal.id, reason });
+    await repo.createDispute({ dealId: deal.id, reason, evidence });
     await repo.updateDeal(deal.id, { status: 'DISPUTED' });
     await repo.appendEvent({
       dealId: deal.id,
       type: 'DISPUTE_OPENED',
       actor: 'buyer',
-      data: { reason },
+      data: { reason, hasEvidence: evidence !== null },
     });
 
     return toVaultProjection(await requireDeal(publicId));

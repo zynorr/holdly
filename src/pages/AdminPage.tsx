@@ -9,11 +9,13 @@ import { Input, Textarea } from '../components/ui/input';
 import { formatDateTimeUtc, MOCK_DEALS } from '../features/deals/mock-data';
 import type { Deal } from '../features/deals/types';
 import {
+  listOpenDisputes,
   payBondToBuyerAsOperator,
   refundDealAsOperator,
   releaseDealAsOperator,
   resolveDisputeAsOperator,
   seizeBondAsOperator,
+  type OpenDisputeSummary,
 } from '../lib/api';
 import { cn } from '../lib/utils';
 
@@ -26,6 +28,9 @@ export function AdminPage() {
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [disputes, setDisputes] = useState<OpenDisputeSummary[]>([]);
+  const [disputesBusy, setDisputesBusy] = useState(false);
+  const [disputesError, setDisputesError] = useState<string | null>(null);
 
   const run = async (label: string, action: () => Promise<{ status: string; bondStatus: string }>) => {
     if (!operatorToken.trim() || !publicId.trim()) {
@@ -43,6 +48,22 @@ export function AdminPage() {
       setError(cause instanceof Error ? cause.message : `${label} failed.`);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const loadDisputes = async () => {
+    if (!operatorToken.trim()) {
+      setDisputesError('Enter the operator token first.');
+      return;
+    }
+    setDisputesBusy(true);
+    setDisputesError(null);
+    try {
+      setDisputes(await listOpenDisputes(operatorToken.trim()));
+    } catch (cause) {
+      setDisputesError(cause instanceof Error ? cause.message : 'Unable to load disputes.');
+    } finally {
+      setDisputesBusy(false);
     }
   };
 
@@ -215,7 +236,66 @@ export function AdminPage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader className="border-b border-dashed border-[#DDD7CE]">
+          <CardTitle>Open disputes</CardTitle>
+          <CardDescription>
+            Unresolved cases, newest last. Select one to load its public ID into the actions above.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="pt-5 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className={buttonClasses('outline', 'sm')}
+              onClick={() => void loadDisputes()}
+              disabled={disputesBusy}
+            >
+              {disputesBusy ? 'Loading…' : 'Refresh open disputes'}
+            </button>
+            <span className="text-xs font-mono-tabular text-[#574E47]">{disputes.length} open</span>
+          </div>
 
+          {disputesError ? (
+            <p role="alert" className="text-xs text-[#B42318]">
+              {disputesError}
+            </p>
+          ) : null}
+
+          {disputes.length === 0 ? (
+            <p className="text-xs text-[#574E47]">
+              No disputes loaded. Enter the operator token and refresh.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#DDD7CE]">
+              {disputes.map((dispute) => (
+                <div key={dispute.publicId} className="py-3 space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-[#14100E]">
+                      {dispute.title || dispute.publicId}{' '}
+                      <span className="font-mono-tabular text-xs text-[#574E47]">{dispute.publicId}</span>
+                    </p>
+                    <button
+                      type="button"
+                      className={buttonClasses('outline', 'sm')}
+                      onClick={() => setPublicId(dispute.publicId)}
+                    >
+                      Use in actions
+                    </button>
+                  </div>
+                  <p className="text-xs text-[#574E47]">{dispute.reason ?? 'No reason provided.'}</p>
+                  {dispute.evidence ? (
+                    <p className="text-xs text-[#574E47] break-all">Evidence: {dispute.evidence}</p>
+                  ) : null}
+                  <p className="text-xs font-mono-tabular text-[#8A7F76]">
+                    {formatDateTimeUtc(dispute.createdAt)} · {dispute.dealStatus}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card className="lg:col-span-8 overflow-hidden">

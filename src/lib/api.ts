@@ -76,6 +76,7 @@ export interface VaultProjection {
   } | null;
   dispute: {
     reason: string | null;
+    evidence: string | null;
     status: 'OPEN' | 'RESOLVED_RELEASE' | 'RESOLVED_REFUND';
     resolutionNote: string | null;
   } | null;
@@ -320,16 +321,42 @@ export async function approveDeal(publicId: string): Promise<VaultProjection> {
   return body.vault;
 }
 
-/** Buyer opens a dispute; funds remain locked during review. */
-export async function openDealDispute(publicId: string, reason: string): Promise<VaultProjection> {
+/** Buyer opens a dispute; funds remain locked during review. Evidence is text/links, not files. */
+export async function openDealDispute(
+  publicId: string,
+  reason: string,
+  evidence?: string,
+): Promise<VaultProjection> {
   const response = await fetch(`${getApiBaseUrl()}/api/deals/${encodeURIComponent(publicId)}/vault/dispute`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json', ...buyerHeaders(publicId) },
-    body: JSON.stringify({ reason: reason.trim() }),
+    body: JSON.stringify({
+      reason: reason.trim(),
+      ...(evidence?.trim() ? { evidence: evidence.trim() } : {}),
+    }),
   });
   const body = await parseResponse<{ vault: VaultProjection }>(response);
   return body.vault;
+}
+
+export interface OpenDisputeSummary {
+  publicId: string;
+  title: string;
+  dealStatus: string;
+  reason: string | null;
+  evidence: string | null;
+  createdAt: string;
+}
+
+/** Operator queue of unresolved disputes. */
+export async function listOpenDisputes(token: string): Promise<OpenDisputeSummary[]> {
+  const response = await fetch(`${getApiBaseUrl()}/api/operator/disputes`, {
+    credentials: 'same-origin',
+    headers: operatorHeaders(token),
+  });
+  const body = await parseResponse<{ disputes: OpenDisputeSummary[] }>(response);
+  return body.disputes;
 }
 
 function operatorHeaders(token: string): Record<string, string> {

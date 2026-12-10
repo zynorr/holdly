@@ -47,6 +47,7 @@ Authorization is enforced in the API. The client-side route guard is navigation 
 | Delivery key | Encrypted at rest; revealed on release | Verified against `SHA-256(K)` before use |
 | Passwords | Only scrypt hashes | Never logged |
 | Session and buyer tokens | Only SHA-256 hashes | Raw values exist in the browser |
+| Dispute evidence | PostgreSQL as plain text | Rendered as text; URLs are never fetched or previewed |
 | Fiber preimages | Encrypted at rest | Settled only through the release path |
 
 ## External trust dependencies

@@ -22,6 +22,7 @@ import type {
   VaultInvoiceRecord,
   VaultLedgerCreate,
   VaultRepository,
+  OpenDisputeSummary,
 } from './vaultService';
 
 export function invoiceRecord(
@@ -174,12 +175,13 @@ export class InMemoryVaultRepository implements VaultRepository {
     this.events.push(input);
   }
 
-  async createDispute(input: { dealId: string; reason: string | null }): Promise<void> {
+  async createDispute(input: { dealId: string; reason: string | null; evidence?: string | null }): Promise<void> {
     const deal = [...this.deals.values()].find((candidate) => candidate.id === input.dealId);
     if (!deal) throw new Error(`unknown deal ${input.dealId}`);
     const dispute: VaultDisputeRecord = {
       dealId: input.dealId,
       reason: input.reason,
+      evidence: input.evidence ?? null,
       status: 'OPEN',
       resolutionNote: null,
       resolvedBy: null,
@@ -200,6 +202,24 @@ export class InMemoryVaultRepository implements VaultRepository {
 
   async getDispute(dealId: string): Promise<VaultDisputeRecord | null> {
     return this.disputes.get(dealId) ?? null;
+  }
+
+  async listOpenDisputes(limit: number): Promise<OpenDisputeSummary[]> {
+    const dealsById = new Map([...this.deals.values()].map((deal) => [deal.id, deal]));
+    return [...this.disputes.values()]
+      .filter((dispute) => dispute.status === 'OPEN')
+      .slice(0, limit)
+      .map((dispute) => {
+        const deal = dealsById.get(dispute.dealId);
+        return {
+          publicId: deal?.publicId ?? 'unknown',
+          title: deal?.publicId ?? 'unknown',
+          dealStatus: deal?.status ?? 'DISPUTED',
+          reason: dispute.reason,
+          evidence: dispute.evidence,
+          createdAt: dispute.createdAt,
+        };
+      });
   }
 
   async appendLedgerEntry(input: VaultLedgerCreate): Promise<void> {

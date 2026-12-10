@@ -37,6 +37,8 @@ const hostedPayBody = z.object({
 
 const disputeBody = z.object({
   reason: z.string().trim().min(10).max(2_000).optional(),
+  /** Free-text references or links; files are not uploaded. */
+  evidence: z.string().trim().max(2_000).optional(),
 });
 
 const resolveDisputeBody = z.object({
@@ -91,6 +93,8 @@ export interface VaultRouterDependencies {
   }) => Promise<HostedPaymentResult>;
   /** Injectable for tests; defaults to env.HOSTED_PAY_ENABLED. */
   hostedPayEnabled?: boolean;
+  /** Injectable for tests; defaults to the Prisma repository. */
+  listOpenDisputes?: typeof prismaVaultRepository.listOpenDisputes;
 }
 
 function route(handler: VaultHandler) {
@@ -282,7 +286,12 @@ export function createVaultRouter(
       }
       assertBuyerCapability(req, deal);
       const body = parse(disputeBody, req.body, 'body');
-      return { vault: await service().openDispute(publicId, { reason: body.reason ?? null }) };
+      return {
+        vault: await service().openDispute(publicId, {
+          reason: body.reason ?? null,
+          evidence: body.evidence ?? null,
+        }),
+      };
     }),
   );
 
@@ -299,6 +308,15 @@ export function createVaultRouter(
           operator: 'operator',
         }),
       };
+    }),
+  );
+
+  router.get(
+    '/operator/disputes',
+    route(async (req) => {
+      assertOperator(req);
+      const list = dependencies.listOpenDisputes ?? prismaVaultRepository.listOpenDisputes;
+      return { disputes: await list(50) };
     }),
   );
 

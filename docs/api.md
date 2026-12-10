@@ -63,7 +63,7 @@ The general vault projection never includes preimages.
 | Method | Path | Auth | Body | Notes |
 |---|---|---|---|---|
 | POST | `/api/deals/:publicId/vault/approve` | buyer capability | — | Settles payment, returns bond, marks `RELEASED`, reveals key |
-| POST | `/api/deals/:publicId/vault/dispute` | buyer capability | `{ reason? }` (10–2000 chars) | Moves `DELIVERED`/`FUNDS_LOCKED` to `DISPUTED`; idempotent while open |
+| POST | `/api/deals/:publicId/vault/dispute` | buyer capability | `{ reason?, evidence? }` (each ≤2000 chars; evidence is text/links) | Moves `DELIVERED`/`FUNDS_LOCKED` to `DISPUTED`; idempotent while open |
 
 Creator sessions are rejected for buyer mutations.
 
@@ -78,6 +78,7 @@ All require `x-holdly-operator-token` matching `VAULT_OPERATOR_TOKEN`. If the en
 | POST | `/api/deals/:publicId/vault/seize` | — | Requires overdue `FUNDS_LOCKED`, held bond, no delivery |
 | POST | `/api/deals/:publicId/vault/bond-payout` | `{ buyerInvoice }` | Second leg after seizure; retry-safe |
 | POST | `/api/deals/:publicId/vault/dispute/resolve` | `{ resolution: "release"\|"refund", note? }` | Reuses release/refund; restores `DISPUTED` on failure |
+| GET | `/api/operator/disputes` | — | Up to 50 unresolved disputes with public ID, title, reason, evidence, and age |
 
 ## Internal reconcile trigger
 

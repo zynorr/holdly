@@ -54,13 +54,13 @@ The rules live in `src/server/deals/vaultService.ts`; the sequence diagram below
 | Live checkout with a real Fiber invoice and polling | `LiveCheckoutPage.tsx` |
 | Hosted testnet payer for payment and bond (capped, idempotent) | `POST /vault/pay`, `hostedPayment.ts` |
 | Encrypted delivery, one per deal, 10 MiB cap | `src/lib/encryptedDelivery.ts` |
-| Buyer approve / dispute / verified download | `POST /vault/approve`, `BuyerDeliveryCard.tsx` |
+| Buyer approve / dispute (reason + evidence references) / verified download | `POST /vault/approve`, `BuyerDeliveryCard.tsx` |
 | Printable live receipts from real invoice data | `ReceiptPage`, `buildLiveReceipt` |
-| Operator release, refund, seizure, payout, dispute resolution | `/admin`, `vaultRouter.ts` |
+| Operator console, including the open-dispute queue | `/admin`, `GET /operator/disputes` |
 | Reconcile worker: bond issue, `FUNDS_LOCKED`, refunds, alerts, 48h auto-release | `reconcileWorker.ts` |
 | Idempotency and a strict readiness contract | `idempotency.ts`, `readiness.ts` |
 
-**Not built:** notifications, rate limiting, CSRF middleware, audit-event writer, dispute evidence upload, RUSD, M-Pesa, card checkout, KYC, mainnet. See [Status](#status-and-limitations).
+**Not built:** notifications, rate limiting, CSRF middleware, audit-event writer, evidence file uploads, RUSD, M-Pesa, card checkout, KYC, mainnet. See [Status](#status-and-limitations).
 
 ## Screenshots
 
@@ -194,11 +194,12 @@ scripts/                testnet host, payments, readiness, operator utilities
 | Area | Status |
 |---|---|
 | Accounts, capability links, dual holds, delivery, approve/refund/seize, disputes | Working; covered by tests and live runs |
+| Dispute evidence references and the operator queue | Working; text/links only, no file uploads |
 | Hosted payment and bond funding | Working; shared testnet wallet, capped by `HOSTED_PAY_MAX_USD_CENTS` |
 | Browser encryption → R2 → verified download | Working in the deployed run |
 | Live receipts | Working (creator-side, print to PDF via browser) |
 | 48h auto-release | Implemented and tested; **not observed live** (needs a 48h wait) |
-| Dispute evidence | Text reason only; no upload |
+| Dispute evidence | Reason plus free-text links; file uploads are not supported |
 | Notifications, rate limiting, CSRF, audit writer | **Not implemented** |
 | RUSD, M-Pesa, card checkout, KYC, mainnet | **Not implemented** |
 | Hosting | Live API depends on the operator machine staying awake |

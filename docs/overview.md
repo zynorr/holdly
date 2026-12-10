@@ -46,6 +46,6 @@ The users are independent designers, developers, writers and small studios worki
 
 ## Scope
 
-- **Working:** accounts, capability links, drafts, dual holds, hosted payment and bond, encrypted delivery, approve/dispute, verified download, live receipts, operator tools, reconcile worker.
+- **Working:** accounts, capability links, drafts, dual holds, hosted payment and bond, encrypted delivery, approve/dispute with evidence references, verified download, live receipts, operator tools and dispute queue, reconcile worker.
 - **Tested but not observed live:** 48h auto-release (needs a 48h wait).
-- **Not built:** dispute evidence upload, notifications, rate limiting, CSRF, audit writer, RUSD, M-Pesa, card, KYC, mainnet.
+- **Not built:** evidence file uploads, notifications, rate limiting, CSRF, audit writer, RUSD, M-Pesa, card, KYC, mainnet.

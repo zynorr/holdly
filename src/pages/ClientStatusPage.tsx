@@ -55,6 +55,7 @@ function LiveClientStatus({
   const [actionError, setActionError] = useState<string | null>(null);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
+  const [disputeEvidence, setDisputeEvidence] = useState('');
 
   const runAction = async (action: () => Promise<unknown>) => {
     setActionBusy(true);
@@ -79,7 +80,7 @@ function LiveClientStatus({
       setActionError('Describe the issue in at least 10 characters.');
       return;
     }
-    void runAction(() => openDealDispute(publicId, disputeReason));
+    void runAction(() => openDealDispute(publicId, disputeReason, disputeEvidence));
   };
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-6">
@@ -181,6 +182,16 @@ function LiveClientStatus({
                   rows={3}
                   placeholder="Describe the missing or incorrect work (at least 10 characters)."
                 />
+                <label htmlFor="dispute-evidence" className="block text-xs font-medium text-[#14100E]">
+                  Evidence <span className="text-[#8A7F76] font-normal">(optional)</span>
+                </label>
+                <Textarea
+                  id="dispute-evidence"
+                  value={disputeEvidence}
+                  onChange={(event) => setDisputeEvidence(event.target.value)}
+                  rows={2}
+                  placeholder="Links or references for the operator. Files are not uploaded."
+                />
                 <button
                   type="button"
                   className={buttonClasses('outline', 'sm')}
@@ -206,9 +217,16 @@ function LiveClientStatus({
               </div>
             </div>
           </CardHeader>
-          <CardContent className="pt-5 text-sm text-[#574E47]">
-            An operator must resolve the dispute to release or refund. Buyers and creators cannot move the
-            funds while review is active.
+          <CardContent className="pt-5 text-sm text-[#574E47] space-y-2">
+            {vault.dispute?.evidence ? (
+              <p className="text-xs break-all">
+                <span className="font-medium text-[#14100E]">Evidence:</span> {vault.dispute.evidence}
+              </p>
+            ) : null}
+            <p>
+              An operator must resolve the dispute to release or refund. Buyers and creators cannot move
+              the funds while review is active.
+            </p>
           </CardContent>
         </Card>
       ) : (

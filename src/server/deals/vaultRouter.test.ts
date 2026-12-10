@@ -354,6 +354,22 @@ describe('operator route authorization', () => {
 
 });
 
+describe('operator dispute queue', () => {
+  it('rejects the open-dispute list without a valid operator token', async () => {
+    const app = testApp({
+      authenticateCreator: async () => OWNER_ID,
+      getDealByPublicId: async () => DEAL,
+      listOpenDisputes: async () => [],
+    });
+
+    await withServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/operator/disputes`);
+      expect([401, 403]).toContain(response.status);
+    });
+  });
+});
+
+
 describe('hosted payment route', () => {
   it('is disabled unless hostedPayEnabled is set', async () => {
     const app = testApp({

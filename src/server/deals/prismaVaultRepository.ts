@@ -13,6 +13,7 @@ import type {
   VaultInvoiceRecord,
   VaultLedgerCreate,
   VaultRepository,
+  OpenDisputeSummary,
 } from './vaultService';
 import { deliveryManifestSchema } from '../delivery/encryptedDelivery';
 
@@ -78,6 +79,7 @@ function mapDeal(deal: DealWithRelations): VaultDealRecord {
       ? {
           dealId: deal.id,
           reason: deal.dispute.reason,
+          evidence: deal.dispute.evidence,
           status: deal.dispute.status,
           resolutionNote: deal.dispute.resolutionNote,
           resolvedBy: deal.dispute.resolvedBy,
@@ -190,12 +192,13 @@ export const prismaVaultRepository: VaultRepository = {
     }
   },
 
-  async createDispute(input: { dealId: string; reason: string | null }): Promise<void> {
+  async createDispute(input: { dealId: string; reason: string | null; evidence?: string | null }): Promise<void> {
     await prisma.dispute.upsert({
       where: { dealId: input.dealId },
-      create: { dealId: input.dealId, reason: input.reason, status: 'OPEN' },
+      create: { dealId: input.dealId, reason: input.reason, evidence: input.evidence ?? null, status: 'OPEN' },
       update: {
         reason: input.reason,
+        evidence: input.evidence ?? null,
         status: 'OPEN',
         resolutionNote: null,
         resolvedBy: null,
@@ -216,12 +219,30 @@ export const prismaVaultRepository: VaultRepository = {
     });
   },
 
+  async listOpenDisputes(limit: number): Promise<OpenDisputeSummary[]> {
+    const rows = await prisma.dispute.findMany({
+      where: { status: 'OPEN' },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+      include: { deal: { select: { publicId: true, title: true, status: true } } },
+    });
+    return rows.map((row) => ({
+      publicId: row.deal.publicId,
+      title: row.deal.title,
+      dealStatus: row.deal.status,
+      reason: row.reason,
+      evidence: row.evidence,
+      createdAt: row.createdAt,
+    }));
+  },
+
   async getDispute(dealId: string): Promise<VaultDisputeRecord | null> {
     const dispute = await prisma.dispute.findUnique({ where: { dealId } });
     if (!dispute) return null;
     return {
       dealId: dispute.dealId,
       reason: dispute.reason,
+      evidence: dispute.evidence,
       status: dispute.status,
       resolutionNote: dispute.resolutionNote,
       resolvedBy: dispute.resolvedBy,
