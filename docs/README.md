@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the root [`README.md`](../README.md). Read these in order depending on what you need.
+Start with the root [`README.md`](../README.md) — it is the short version. The product and run guides below are also short; the deep dives are references you can jump into when you need them.
 
 ## Learn the product
 
