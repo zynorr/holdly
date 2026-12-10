@@ -55,6 +55,9 @@ const envSchema = z.object({
   // Shared secret for the operator-only vault actions. When unset, release,
   // refund, seizure, and payout routes stay disabled.
   VAULT_OPERATOR_TOKEN: optionalString,
+  // Token for the HTTP reconcile trigger used by Render + GitHub Actions when
+  // no background worker is running. When unset, the trigger route is disabled.
+  RECONCILE_TRIGGER_TOKEN: optionalSecret,
   // Testnet creator API credentials. The token maps to one configured creator
   // until a full user/session authentication system is implemented.
   CREATOR_API_TOKEN: optionalSecret,

@@ -1,6 +1,6 @@
 import express from 'express';
 import type { ErrorRequestHandler, NextFunction, Request, Response } from 'express';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { checkDbConnection } from './db/client';
 import { checkFiberHealth } from './fiber/client';
 import { AppError } from './errors';
@@ -14,6 +14,9 @@ import { prisma } from './db/client';
 import { prismaSessionRepository } from './auth/prismaSessionRepository';
 import { createSessionService } from './auth/sessions';
 import { verifyPassword } from './auth/password';
+import { env } from './env';
+import { runRuntimeReconcileOnce } from './deals/reconcileRuntime';
+import type { ReconcileOutcome } from './deals/reconcileWorker';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -52,6 +55,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
 
 export interface CreateAppDependencies {
   readiness?: () => Promise<ReadinessReport>;
+  /** Injectable for tests; defaults to the real reconcile pass. */
+  reconcile?: () => Promise<ReconcileOutcome[]>;
+  /** Injectable for tests; defaults to RECONCILE_TRIGGER_TOKEN. */
+  reconcileToken?: string;
 }
 
 export function createApp(dependencies: CreateAppDependencies = {}) {
@@ -83,6 +90,31 @@ export function createApp(dependencies: CreateAppDependencies = {}) {
           db: dbOk,
           fiber: fiber.status,
         },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/internal/reconcile', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const expected = dependencies.reconcileToken ?? env.RECONCILE_TRIGGER_TOKEN;
+      if (!expected) {
+        throw new AppError('FORBIDDEN', 'reconcile trigger is disabled: RECONCILE_TRIGGER_TOKEN is not configured', 403);
+      }
+      const provided = req.header('x-holdly-reconcile-token') ?? '';
+      if (
+        provided.length !== expected.length ||
+        !timingSafeEqual(Buffer.from(provided), Buffer.from(expected))
+      ) {
+        throw new AppError('UNAUTHORIZED', 'reconcile trigger token is missing or invalid', 401);
+      }
+
+      const outcomes = await (dependencies.reconcile ?? (() => runRuntimeReconcileOnce()))();
+      res.json({
+        ok: true,
+        executed: outcomes.filter((outcome) => outcome.executed).length,
+        outcomes,
       });
     } catch (error) {
       next(error);
