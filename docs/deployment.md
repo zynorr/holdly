@@ -138,6 +138,12 @@ Before any public testnet exposure:
 - [ ] Backup/restore for PostgreSQL and artifacts
 - [ ] Worker restarts verified
 
-## 9. What is not built
+## 9. Serverless UI (Cloudflare Pages)
+
+The UI is ready to import into Cloudflare Pages. Build `npm run build`, output `dist`, and use the Pages Function at `functions/api/[[path]].js` to proxy `/api/*` to the API same-origin. Full setup: [`cloudflare-pages.md`](cloudflare-pages.md).
+
+Do not add `VITE_CREATOR_API_TOKEN` to Pages; use creator sessions through the proxy.
+
+## 10. What is not built
 
 Public deployment config, CDN, CI/CD deployment, card checkout, KYC, M-Pesa sandbox payout, RUSD, fiat on/off-ramps, hosted-LSP wallets, email notifications, automatic review-window release, dispute evidence upload, and a production audit pipeline.

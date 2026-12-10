@@ -55,7 +55,7 @@ The fixture experience needs no API, database, Fiber node, or wallet. Live featu
 | Refund, bond seizure, bond payout routes + operator console | ✅ Implemented; refund verified live, seizure/payout unit-tested | `vaultRouter.ts`, `/admin` |
 | Readiness contract, idempotency keys, one-delivery index | ✅ Working | `/api/ready`, `Idempotency-Key`, migrations |
 | Filesystem artifact store; S3-compatible adapter | ✅ Filesystem live; S3 adapter unit-tested with a mock transport | `src/server/delivery/artifactStore.ts` |
-| Public deployment, card checkout, M-Pesa, RUSD, hosted LSP | ❌ Not implemented | See limitations and post-hackathon notes |
+| Public deployment, card checkout, M-Pesa, RUSD, hosted LSP | ❌ Not deployed; Cloudflare Pages config is ready | See limitations and post-hackathon notes |
 
 ### Verified live on CKB testnet
 
@@ -130,12 +130,9 @@ src/
   features/deals/        Types, money/bond math, validation, fixtures, constants
   lib/api.ts             Browser API client (sessions, capability header, vault actions)
   lib/encryptedDelivery.ts  Browser AES-GCM encrypt/decrypt + manifest checks
-  server/
-    auth/                scrypt passwords, sessions, cookies, auth routes
-    deals/               Deal + vault routers/services, buyer tokens, access control, reconcile worker
-    delivery/            Encrypted manifest schema and filesystem/S3 artifact stores
-    fiber/               Fiber RPC client, hold-invoice lifecycle, public-node constants
-    db/                  Prisma client
+  server/                Auth, deal/vault routes, Fiber, delivery storage, reconcile worker
+public/                  Cloudflare Pages redirects, headers, invocation routes
+functions/api/           Cloudflare Pages Function that proxies /api to the API origin
 prisma/                  Schema, migrations, seed
 scripts/                 Readiness, live demo, invoice payment, public-node helper, UI sweep
 docs/                    Reviewer guide, architecture, API, runbook, Fiber/vault deep dives
@@ -237,6 +234,9 @@ Self-hosting Fiber? Use the **release tarball**, not a debug build. Public testn
 | [`docs/fiber.md`](docs/fiber.md) | Fiber behavior, public nodes, release builds, RUSD blocker |
 | [`docs/vault.md`](docs/vault.md) | Vault design, dual holds, key commitment, failure modes |
 | [`docs/deployment.md`](docs/deployment.md) | Environment, hosting, migrations, security checklist |
+| [`docs/cloudflare-pages.md`](docs/cloudflare-pages.md) | Import the UI into Cloudflare Pages with a same-origin API proxy |
+| [`docs/getting-started.md`](docs/getting-started.md) | Fixture UI, API, and testnet setup from zero |
+| [`docs/fiber-lsp-sdk.md`](docs/fiber-lsp-sdk.md) | Hosted-LSP wallet SDK evaluation (not integrated) |
 
 ---
 

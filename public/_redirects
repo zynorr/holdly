@@ -1,0 +1,2 @@
+# SPA fallback. Functions under /functions/api handle /api/* before static files.
+/* /index.html 200
