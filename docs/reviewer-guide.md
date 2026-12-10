@@ -47,7 +47,7 @@ npm test
 npm run build
 ```
 
-Expected: **244 tests across 30 files**, clean type check, successful production build.
+Expected: **245 tests across 30 files**, clean type check, successful production build.
 
 Tests cover:
 

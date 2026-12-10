@@ -211,4 +211,17 @@ describe('auth router', () => {
       }
     });
   });
+
+  it('treats sign-in emails as case-insensitive', async () => {
+    const { app } = await fixture();
+
+    await withServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'CREATOR@Example.Test', password: PASSWORD }),
+      });
+      expect(response.status).toBe(200);
+    });
+  });
 });

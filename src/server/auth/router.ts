@@ -36,7 +36,9 @@ function parseLogin(value: unknown) {
   if (!result.success) {
     throw new AppError('VALIDATION_ERROR', 'email and a password of at least 8 characters are required', 400);
   }
-  return result.data;
+  // Registration stores lowercased emails; match that here so sign-in is not
+  // case-sensitive.
+  return { ...result.data, email: result.data.email.toLowerCase() };
 }
 
 const registerBody = z.object({
