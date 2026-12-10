@@ -45,3 +45,6 @@ demo/downloads/
 demo/*.log
 tools/demo-profile*
 
+
+demo/live/
+

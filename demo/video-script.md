@@ -1,19 +1,18 @@
 # Holdly — 3-minute demo video
 
-Target length **3:00**, rendered at **3:03** (2:51 voiceover + holds). 1920×1080, 30 fps, English male voiceover, burned English captions.
+Target length **3:00**, rendered at **3:00**. 1920×1080, 30 fps. Live screen recording of the deployed app with a male voiceover. **No captions.**
 
-**Output:** [`holdly-demo.mp4`](holdly-demo.mp4) · [`holdly-demo.srt`](holdly-demo.srt) · narration [`narration.json`](narration.json)
+**Output:** [`holdly-demo.mp4`](holdly-demo.mp4) · narration [`narration.json`](narration.json)
 Footage is captured from the deployed app at `https://holdly.pages.dev`; terminal shots show real command output.
 
 | Time | Beat | On screen |
 |---|---|---|
-| 0:00–0:15 | The problem | Landing hero |
-| 0:15–0:35 | Introducing the solution | `/demo` nine-state gallery |
-| 0:35–1:40 | Product demonstration | Sign-up → dashboard → create → hold → buyer pay → bond → deliver → approve → download |
-| 1:40–2:15 | Technical implementation | Real terminal: `npm test`, `/api/ready`, worker log |
-| 2:15–2:40 | Differentiation and impact | Receipt / workspace |
-| 2:40–2:55 | Closing | End card with links |
-| 2:55–3:00 | Buffer | End card holds |
+| 0:00–0:15 | The problem | Landing hero, scrolling |
+| 0:15–0:35 | Introducing the solution | `/demo` gallery, scrolling |
+| 0:35–1:40 | Product demonstration | Typing sign-up, creating a deal, preparing the hold, buyer paying, funding the bond, encrypted delivery, approval, verified download |
+| 1:40–2:15 | Technical implementation | Real terminal window: `npm test`, `/api/ready`, worker log |
+| 2:15–2:40 | Differentiation and impact | Receipt and workspace |
+| 2:40–3:00 | Closing | End card with links |
 
 ## Narration (final)
 
@@ -54,7 +53,8 @@ We built Holdly so freelancers and clients can move first safely. This is Holdly
 ## Production notes
 
 - Male voice: Microsoft David Desktop (en-US), generated locally.
-- Captions: burned-in SRT, English; the same cues ship as `holdly-demo.srt`.
-- Footage: real 1920×1080 screenshots from the deployed app during a live testnet deal (`118SMJ124QHA`), plus a real terminal segment (`npm test`, `/api/ready`, worker log).
-- Regenerate: `node scripts/demo-video/capture.mjs`, then `capture-resume.mjs` if needed, `cards.mjs`, and `build.mjs` (requires Edge and a local ffmpeg build under `tools/ffmpeg`).
+- No captions: the video is a direct screen recording, not a slideshow.
+- Footage: the deployed app driven in a real headless Edge session — typing, scrolling, clicking, switching to the buyer tab — during a live testnet deal (`GCSP4Y3NGTTB`), plus a real terminal window (`npm test`, `/api/ready`, worker log).
+- The 204.8 s raw cut is paced to 180.0 s to match the voiceover.
+- Regenerate: `node scripts/demo-video/capture-live.mjs`, then `demo/record-terminal.ps1`, then `node scripts/demo-video/build-live.mjs` (requires Edge and ffmpeg under `tools/ffmpeg`).
 - All money shown is CKB testnet; no real funds.
