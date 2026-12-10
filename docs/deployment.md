@@ -146,7 +146,7 @@ Do not add `VITE_CREATOR_API_TOKEN` to Pages; use creator sessions through the p
 
 ## 10. API on Render
 
-`render.yaml` imports as a Render Blueprint for a free API web service. It runs migrations at build time and uses S3/R2 for artifacts. Free Render has no background worker, so `.github/workflows/reconcile.yml` calls `POST /api/internal/reconcile` every 5 minutes with `RECONCILE_TRIGGER_TOKEN`.
+`render.yaml` imports as a Render Blueprint for a free API web service. Prisma migrations run at **startup** (`npm run db:migrate && npm run start:server`), where `DATABASE_URL` is available, and artifacts use S3/R2. Free Render has no background worker, so `.github/workflows/reconcile.yml` calls `POST /api/internal/reconcile` every 5 minutes with `RECONCILE_TRIGGER_TOKEN`.
 
 Render cannot install Tailscale. `FIBER_RPC_URL` must be publicly reachable from Render, or the API will run with `fiber: down` and Fiber actions will fail. Full setup and caveats: [`render.md`](render.md).
 

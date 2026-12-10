@@ -12,13 +12,18 @@
 Build command:
 
 ```bash
-npm ci && npx prisma generate && npx prisma migrate deploy
+npm ci && npx prisma generate
 ```
 
-Start command: `npm run start:server`  
-Health check: `/api/health`
+Start command:
 
-Migrations run at deploy time against `DATABASE_URL`. For testnet this is acceptable; remove `npx prisma migrate deploy` from the build if you prefer a separate migration step.
+```bash
+npm run db:migrate && npm run start:server
+```
+
+Migrations run at **startup**, where Render injects `DATABASE_URL`. They are not run at build time, because build environments may not receive the database secret. `prisma migrate deploy` is idempotent; a free single-instance service is safe for the testnet.
+
+Health check: `/api/health`
 
 ## 2. Environment variables
 
