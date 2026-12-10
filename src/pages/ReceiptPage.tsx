@@ -65,7 +65,12 @@ export function ReceiptPage() {
         setLiveError(null);
       } catch (error) {
         if (!cancelled) {
-          setLiveError(error instanceof Error ? error.message : 'Unable to load this receipt.');
+          const message = error instanceof Error ? error.message : '';
+          setLiveError(
+            message.includes('No deal found')
+              ? 'No deal matches this receipt link.'
+              : message || 'Unable to load this receipt.',
+          );
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -232,6 +237,11 @@ function LiveReceiptView({ receipt }: { receipt: LiveReceiptModel }) {
                 </p>
               </div>
             </div>
+            <p className="text-xs text-[#574E47]">
+              A bond invoice in <span className="font-mono-tabular">CANCELLED</span> returns the
+              creator&apos;s bond; <span className="font-mono-tabular">PAID</span> means it was settled
+              (for example, seized and paid to the buyer).
+            </p>
           </div>
 
           {receipt.delivery ? (

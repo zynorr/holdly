@@ -111,6 +111,7 @@ These are real captures from the deployed application during a verified testnet 
 | Encrypted delivery submitted | [delivered.png](docs/assets/screenshots/delivered.png) |
 | Released after buyer approval | [released.png](docs/assets/screenshots/released.png) |
 | Download verified and decrypted locally | [download-verified.png](docs/assets/screenshots/download-verified.png) |
+| Live receipt after release | [live-receipt.png](docs/assets/screenshots/live-receipt.png) |
 
 
 
