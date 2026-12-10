@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { formatEnvError } from './envError';
 
 /**
  * `.env.example` uses empty placeholders for optional values. Treat an empty
@@ -87,6 +88,12 @@ const envSchema = z.object({
   }
 });
 
-export const env = envSchema.parse(process.env);
+const parsedEnv = envSchema.safeParse(process.env);
+if (!parsedEnv.success) {
+  console.error(formatEnvError(parsedEnv.error));
+  process.exit(1);
+}
 
-export type Env = z.infer<typeof env>;
+export const env = parsedEnv.data;
+
+export type Env = z.infer<typeof envSchema>;

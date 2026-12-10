@@ -163,6 +163,22 @@ If the build command still ends with `npx prisma migrate deploy`, either edit it
 
 The Render build log shows the effect: **~173 packages** without devDependencies versus **~202** with them.
 
+### Startup: `Invalid server configuration.`
+
+The API validates its environment before it binds a port. A typical Render failure:
+
+```
+Invalid server configuration.
+  - DELIVERY_S3_ENDPOINT: DELIVERY_S3_ENDPOINT is required when DELIVERY_STORAGE_DRIVER=s3
+  - DELIVERY_S3_BUCKET: DELIVERY_S3_BUCKET is required when DELIVERY_STORAGE_DRIVER=s3
+  - DELIVERY_S3_ACCESS_KEY_ID: DELIVERY_S3_ACCESS_KEY_ID is required when DELIVERY_STORAGE_DRIVER=s3
+  - DELIVERY_S3_SECRET_ACCESS_KEY: DELIVERY_S3_SECRET_ACCESS_KEY is required when DELIVERY_STORAGE_DRIVER=s3
+```
+
+Cause: the Blueprint sets `DELIVERY_STORAGE_DRIVER=s3`, but the four R2 values are `sync: false` and were never added.
+
+Fix: Service → **Environment** → import the four `DELIVERY_S3_*` values from `.env.render`, then redeploy. `npm run render:check` catches this before deploying.
+
 ### Startup exits immediately after deploy
 
 The start command is chained with `&&`: a failed `prisma migrate deploy` prevents the server from starting. Check the deploy log for the Prisma error; the usual causes are a wrong `DATABASE_URL`, a Neon project that is suspended, or a missing `sslmode=require`.
