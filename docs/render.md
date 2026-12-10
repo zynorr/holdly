@@ -27,6 +27,14 @@ Health check: `/api/health`
 
 ## 2. Environment variables
 
+Generate a local, gitignored template from your existing `.env`:
+
+```bash
+npm run render:env
+```
+
+This writes `.env.render` with `DATABASE_URL`, the existing preimage/operator tokens, optional creator credentials, a fresh `RECONCILE_TRIGGER_TOKEN`, and S3 placeholders. It prints only classifications, never values. Open the file and copy each value into Render. **Do not commit `.env.render`.**
+
 | Variable | Required | Notes |
 |---|---|---|
 | `NODE_VERSION` | yes (set to `22.12.0`) | Blueprint sets it |
