@@ -35,3 +35,4 @@ scripts/fiber-spike/.env.local
 .tmp-*
 .live-*
 tools/
+.ux-evidence/
