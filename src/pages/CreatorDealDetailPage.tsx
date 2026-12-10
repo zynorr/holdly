@@ -561,8 +561,8 @@ export function CreatorDealDetailPage() {
               <CardContent className="pt-5 space-y-4">
                 {isLiveDeal ? (
                   <p className="text-sm text-[#574E47]">
-                    Share the buyer link on the right, then prepare the Fiber payment hold above. No
-                    funds move until the buyer pays the invoice.
+                    Prepare the Fiber payment hold above first, then share the buyer link on the
+                    right. The buyer cannot pay until the invoice exists.
                   </p>
                 ) : (
                   <DemoActionButton
@@ -748,8 +748,10 @@ export function CreatorDealDetailPage() {
                   <div>
                     <CardTitle>Waiting for client review</CardTitle>
                     <CardDescription>
-                      48-hour review window active · Ends{' '}
+                      Review window ends{' '}
                       {formatDateTimeUtc(deal.delivery?.reviewEndsAtIso ?? deal.deliveryDeadlineIso)}.
+                      The payment stays locked until the client approves, opens a dispute, or an
+                      operator resolves it.
                     </CardDescription>
                   </div>
                 </div>

@@ -476,10 +476,10 @@ export function LandingPage() {
             </div>
             <div className="py-6 md:px-6 space-y-2">
               <p className="font-mono-tabular text-xs font-semibold text-[#B33F16]">02.</p>
-              <p className="text-base font-bold text-[#14100E]">Fixed 48-hour client review</p>
+              <p className="text-base font-bold text-[#14100E]">48-hour review window</p>
               <p className="text-sm text-[#574E47] leading-relaxed">
-                Clients get two full days to inspect delivered files and approve payout or raise an
-                issue.
+                The buyer reviews delivered files and approves payout or raises an issue. Release is
+                an explicit action, not automatic.
               </p>
             </div>
             <div className="py-6 md:pl-6 space-y-2">

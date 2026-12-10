@@ -72,8 +72,7 @@ export function PublicDealPage() {
 
   const fees = calculateDealFees(deal.amountUsdCents);
   const formattedTotalDue = formatUsdFromCents(fees.buyerTotalDueCents);
-  const showLiveCheckout =
-    isLiveDraft && (deal.state === 'DRAFT' || deal.state === 'AWAITING_PAYMENT');
+  const showLiveCheckout = isLiveDraft && deal.state === 'AWAITING_PAYMENT';
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 md:py-12 space-y-8">
@@ -155,8 +154,8 @@ export function PublicDealPage() {
                 <div>
                   <p className="font-semibold text-[#14100E]">48-hour review window</p>
                   <p className="text-[13px] text-[#574E47] mt-0.5 leading-relaxed">
-                    Inspect the files for 48 hours after delivery before approving release or opening
-                    a dispute.
+                    The window is recorded when the work is delivered. Release or a dispute needs the
+                    buyer (or an operator); nothing releases automatically.
                   </p>
                 </div>
               </div>

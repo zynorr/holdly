@@ -441,9 +441,10 @@ export function ClientStatusPage() {
               <div className="flex items-start gap-3">
                 <PackageCheck className="h-5 w-5 text-[#9A5B00] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
-                  <CardTitle>Work delivered. You have 48 hours to review.</CardTitle>
+                  <CardTitle>Work delivered. Review the files before you approve.</CardTitle>
                   <CardDescription>
-                    Inspect the deliverable link below, then approve release or open a dispute.
+                    Approve to release the held payment, or open a dispute. Nothing is released
+                    automatically.
                   </CardDescription>
                 </div>
               </div>
@@ -464,7 +465,7 @@ export function ClientStatusPage() {
                   https://demo.holdly.test/files/deliverable-handoff
                 </p>
                 <p className="text-xs text-[#574E47]">
-                  Uploaded final files and source exports for 48-hour inspection.
+                  Uploaded final files and source exports for inspection.
                 </p>
               </div>
             )}

@@ -30,7 +30,7 @@ function getNextActionLabel(state: DealState): string {
     case 'FUNDS_LOCKED':
       return 'Submit delivery';
     case 'DELIVERED':
-      return 'Track 48h review';
+      return 'Await client review';
     case 'DISPUTED':
       return 'View dispute';
     case 'RELEASED':
@@ -48,6 +48,7 @@ export function DashboardPage() {
   const [liveDeals, setLiveDeals] = useState<CreatorDealSummary[]>([]);
   const [liveState, setLiveState] = useState<'checking' | 'ready' | 'signed-out'>('checking');
   const prefersReducedMotion = useReducedMotion();
+  const liveMode = liveState === 'ready';
 
   useEffect(() => {
     let cancelled = false;
@@ -95,20 +96,22 @@ export function DashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#DDD7CE] pb-6">
         <div className="space-y-1.5">
           <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
-            Creator workspace · local fixture data
+            {liveMode ? 'Creator workspace · CKB testnet' : 'Creator workspace · local fixture preview'}
           </p>
           <h1 className="font-display text-3xl sm:text-5xl font-extrabold text-[#14100E]">
             Escrow deals
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setShowEmptyPreview((prev) => !prev)}
-            className={buttonClasses('outline', 'sm')}
-          >
-            {showEmptyPreview ? 'Show fixture deals' : 'Preview empty state'}
-          </button>
+          {!liveMode ? (
+            <button
+              type="button"
+              onClick={() => setShowEmptyPreview((prev) => !prev)}
+              className={buttonClasses('outline', 'sm')}
+            >
+              {showEmptyPreview ? 'Show fixture deals' : 'Preview empty state'}
+            </button>
+          ) : null}
           <Link to="/deals/new" className={buttonClasses('primary', 'md')}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Create deal</span>
@@ -126,11 +129,14 @@ export function DashboardPage() {
             <p className="text-xs font-mono-tabular text-[#D8CEC2]">API-backed · CKB testnet</p>
           </div>
           {liveDeals.length === 0 ? (
-            <div className="px-6 py-6 space-y-2">
+            <div className="px-6 py-6 space-y-3">
               <p className="text-sm font-medium text-[#14100E]">No live deals yet</p>
               <p className="text-xs text-[#574E47]">
-                Create a deal while signed in to persist it to the testnet database.
+                Your first deal is saved to the testnet database and gets a shareable buyer link.
               </p>
+              <Link to="/deals/new" className={buttonClasses('primary', 'sm')}>
+                Create your first deal
+              </Link>
             </div>
           ) : (
             <div className="divide-y divide-[#DDD7CE]">
@@ -162,8 +168,10 @@ export function DashboardPage() {
         </Card>
       ) : null}
 
-      {/* Unified 3-cell Vault Summary Ledger */}
-      <div className="holdly-card grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DDD7CE] overflow-hidden">
+      {!liveMode ? (
+        <>
+          {/* Unified 3-cell Vault Summary Ledger */}
+          <div className="holdly-card grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#DDD7CE] overflow-hidden">
         <div className="p-6 space-y-1.5">
           <p className="text-xs font-mono-tabular uppercase tracking-[0.06em] text-[#574E47]">
             Held now · fixture data
@@ -338,6 +346,16 @@ export function DashboardPage() {
             ))}
           </div>
         </Card>
+      )}
+        </>
+      ) : (
+        <p className="text-xs text-[#574E47]">
+          Fixture deal states are in the{' '}
+          <Link to="/demo" className="underline underline-offset-4 hover:text-[#14100E]">
+            demo gallery
+          </Link>
+          . Live deals above are persisted in the testnet database.
+        </p>
       )}
     </div>
   );

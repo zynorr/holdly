@@ -329,7 +329,7 @@ export function CreateDealPage() {
                     readOnly
                   />
                   <p className="text-xs text-[#574E47]">
-                    Fixed 48-hour client review window in the current vault model.
+                    A 48-hour review window is recorded, but release needs the buyer or an operator — nothing auto-releases.
                   </p>
                 </div>
               </div>

@@ -161,7 +161,7 @@ export function MockCheckoutPage() {
           <CardContent className="pt-5 space-y-4">
             <FeeBreakdown grossUsdCents={deal.amountUsdCents} mode="buyer" />
             <p className="text-xs text-[#574E47] border-t border-dashed border-[#DDD7CE] pt-3">
-              Held until delivery · 48-hour inspection · Refund if deadline passes without handoff.
+              Held until delivery · 48-hour review window · Refunds are handled by the operator.
             </p>
           </CardContent>
         </Card>
