@@ -47,7 +47,13 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   const requestId = req.id;
 
   if (status >= 500) {
-    console.error(JSON.stringify({ level: 'error', requestId, method: req.method, path: req.path, code, message }));
+    // The client always receives a generic message; the real cause stays in the
+    // server log so a hosting platform's log viewer is enough to diagnose it.
+    const detail = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack : undefined;
+    console.error(
+      JSON.stringify({ level: 'error', requestId, method: req.method, path: req.path, code, detail, stack }),
+    );
   }
 
   res.status(status).json({ error: { code, message, requestId } });

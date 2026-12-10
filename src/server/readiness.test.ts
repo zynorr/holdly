@@ -8,6 +8,7 @@ import {
   checkFilesystemStorage,
   collectReadiness,
   createReadinessRouter,
+  databaseCheck,
   summarizeChecks,
   type ReadinessCheck,
   type ReadinessDeps,
@@ -97,6 +98,21 @@ describe('readiness summaries', () => {
       status: 'fail',
       detail: 'not configured',
     });
+  });
+});
+
+describe('database readiness', () => {
+  it('passes only when the connection and the schema are both available', () => {
+    expect(databaseCheck(true, true)).toMatchObject({ id: 'database', status: 'pass' });
+  });
+
+  it('fails with a migration hint when the database is reachable but empty', () => {
+    expect(databaseCheck(true, false)).toMatchObject({ id: 'database', status: 'fail' });
+    expect(databaseCheck(true, false).detail).toContain('npm run db:migrate');
+  });
+
+  it('reports a connection failure without blaming migrations', () => {
+    expect(databaseCheck(false, false).detail).toBe('PostgreSQL query failed');
   });
 });
 

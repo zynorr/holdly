@@ -19,3 +19,17 @@ export async function checkDbConnection(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Connectivity alone is not enough: a reachable database with no migrations
+ * answers `SELECT 1` and then fails every real query with a 500. Probing a table
+ * that the session flow needs turns that into an actionable readiness failure.
+ */
+export async function checkDbSchema(): Promise<boolean> {
+  try {
+    await prisma.session.count();
+    return true;
+  } catch {
+    return false;
+  }
+}

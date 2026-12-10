@@ -179,6 +179,24 @@ Cause: the Blueprint sets `DELIVERY_STORAGE_DRIVER=s3`, but the four R2 values a
 
 Fix: Service → **Environment** → import the four `DELIVERY_S3_*` values from `.env.render`, then redeploy. `npm run render:check` catches this before deploying.
 
+### Login returns `500 Internal server error`
+
+`/api/ready` then shows `database: fail` with:
+
+```
+PostgreSQL reachable but the schema is missing; run `npm run db:migrate`
+```
+
+The service is connecting to a database where migrations never ran. The usual cause is a Render start command of `npm run start:server` instead of the chained command, or a `DATABASE_URL` that points at a different Neon branch than the one that was migrated.
+
+Fix: set the start command to `npm run db:migrate && npm run start:server` and redeploy. Then confirm the creator account exists in that database:
+
+```bash
+DATABASE_URL='<render database>' npm run creator:password -- demo-creator@holdly.test '<password>'
+```
+
+The real exception is written to the Render log as `detail` and `stack`; the HTTP response stays generic on purpose.
+
 ### Startup exits immediately after deploy
 
 The start command is chained with `&&`: a failed `prisma migrate deploy` prevents the server from starting. Check the deploy log for the Prisma error; the usual causes are a wrong `DATABASE_URL`, a Neon project that is suspended, or a missing `sslmode=require`.

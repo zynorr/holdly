@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { checkDbConnection } from './db/client';
+import { checkDbConnection, checkDbSchema } from './db/client';
 import { checkFiberHealth } from './fiber/client';
 import { parsePreimageKey } from './fiber/preimage';
 import { env } from './env';
@@ -120,15 +120,29 @@ function checkOperatorAuth(): ReadinessCheck {
   return { id: 'operatorAuth', status: 'pass', detail: 'operator token configured' };
 }
 
+export function databaseCheck(reachable: boolean, migrated: boolean): ReadinessCheck {
+  if (!reachable) {
+    return { id: 'database', status: 'fail', detail: 'PostgreSQL query failed' };
+  }
+  if (!migrated) {
+    return {
+      id: 'database',
+      status: 'fail',
+      detail: 'PostgreSQL reachable but the schema is missing; run `npm run db:migrate`',
+    };
+  }
+  return { id: 'database', status: 'pass', detail: 'PostgreSQL query succeeded' };
+}
+
 export const defaultReadinessDeps: ReadinessDeps = {
   environment: env.NODE_ENV,
   async checkDatabase() {
     if (!env.DATABASE_URL) {
       return { id: 'database', status: 'fail', detail: 'DATABASE_URL is missing' };
     }
-    return (await checkDbConnection())
-      ? { id: 'database', status: 'pass', detail: 'PostgreSQL query succeeded' }
-      : { id: 'database', status: 'fail', detail: 'PostgreSQL query failed' };
+    const reachable = await checkDbConnection();
+    const migrated = reachable ? await checkDbSchema() : false;
+    return databaseCheck(reachable, migrated);
   },
   async checkFiber() {
     const fiber = await checkFiberHealth();
