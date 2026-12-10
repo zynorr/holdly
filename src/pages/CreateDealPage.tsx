@@ -329,7 +329,7 @@ export function CreateDealPage() {
                     readOnly
                   />
                   <p className="text-xs text-[#574E47]">
-                    A 48-hour review window is recorded, but release needs the buyer or an operator — nothing auto-releases.
+                    A 48-hour review window is recorded; if the buyer does not act, the payment releases automatically after it.
                   </p>
                 </div>
               </div>

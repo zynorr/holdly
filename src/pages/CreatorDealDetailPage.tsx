@@ -750,8 +750,8 @@ export function CreatorDealDetailPage() {
                     <CardDescription>
                       Review window ends{' '}
                       {formatDateTimeUtc(deal.delivery?.reviewEndsAtIso ?? deal.deliveryDeadlineIso)}.
-                      The payment stays locked until the client approves, opens a dispute, or an
-                      operator resolves it.
+                      After that the payment releases automatically unless the client approves, opens
+                      a dispute, or an operator intervenes.
                     </CardDescription>
                   </div>
                 </div>

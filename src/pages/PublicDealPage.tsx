@@ -154,8 +154,8 @@ export function PublicDealPage() {
                 <div>
                   <p className="font-semibold text-[#14100E]">48-hour review window</p>
                   <p className="text-[13px] text-[#574E47] mt-0.5 leading-relaxed">
-                    The window is recorded when the work is delivered. Release or a dispute needs the
-                    buyer (or an operator); nothing releases automatically.
+                    The window starts when the work is delivered. If the buyer neither approves nor
+                    disputes, the payment releases to the creator when it ends.
                   </p>
                 </div>
               </div>

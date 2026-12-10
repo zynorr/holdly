@@ -126,6 +126,8 @@ export function buildReconcileInput(deal: VaultDealRecord, now: Date): Reconcile
     bondTlcExpiryAt: bond?.tlcExpiryAt ?? null,
     deliveryDeadlineAt: deal.deadlineAt,
     deliveryExists: deal.deliverySubmitted,
+    deliveredAt: deal.delivery?.deliveredAt ?? null,
+    reviewWindowHours: deal.reviewWindowHours,
   };
 }
 

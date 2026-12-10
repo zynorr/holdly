@@ -152,4 +152,4 @@ Render cannot install Tailscale. `FIBER_RPC_URL` must be publicly reachable from
 
 ## 11. What is not built
 
-Public deployment config, CDN, CI/CD deployment, card checkout, KYC, M-Pesa sandbox payout, RUSD, fiat on/off-ramps, hosted-LSP wallets, email notifications, automatic review-window release, dispute evidence upload, and a production audit pipeline.
+Public deployment config, CDN, CI/CD deployment, card checkout, KYC, M-Pesa sandbox payout, RUSD, fiat on/off-ramps, hosted-LSP wallets, email notifications, dispute evidence upload, and a production audit pipeline.

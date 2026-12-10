@@ -47,7 +47,7 @@ npm test
 npm run build
 ```
 
-Expected: **256 tests across 31 files**, clean type check, successful production build.
+Expected: **265 tests across 32 files**, clean type check, successful production build.
 
 Tests cover:
 
@@ -78,11 +78,11 @@ This used a real CKB testnet channel, Neon PostgreSQL, the merchant node, and th
 | Can the creator see buyer funds? | The merchant node settles on approval; payout is a separate ledger/Fiber action. |
 | Is this mainnet? | No. CKB testnet only. |
 | Is RUSD proven? | No. CKB is the proven settlement rail. |
-| Does the 48h window auto-release? | No. Buyer or operator must act; documented limitation. |
+| Does the 48h window auto-release? | Yes — the reconcile worker releases when the window ends and a 1h TLC settle buffer remains. Unit/worker tested; not yet observed live. |
 | Is M-Pesa implemented? | No. Removed from the UI and marked post-hackathon. |
 | Can two deliveries exist? | No. Unique DB index + service guard. |
 | What prevents double-spend on retry? | Fiber is idempotent for settle/cancel; `Idempotency-Key` covers HTTP retries. |
 
 ## 6. What is deliberately unfinished
 
-Public deployment, rate limiting, CSRF middleware, audit-event writer, email notifications, card checkout, M-Pesa sandbox, KYC, RUSD, hosted-LSP wallets, and automatic review-window release. See the README limitations table.
+Public deployment, rate limiting, CSRF middleware, audit-event writer, email notifications, card checkout, M-Pesa sandbox, KYC, RUSD, and hosted-LSP wallets. See the README limitations table.

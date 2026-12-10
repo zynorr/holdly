@@ -443,8 +443,8 @@ export function ClientStatusPage() {
                 <div>
                   <CardTitle>Work delivered. Review the files before you approve.</CardTitle>
                   <CardDescription>
-                    Approve to release the held payment, or open a dispute. Nothing is released
-                    automatically.
+                    Approve to release the held payment now, or open a dispute. If you do nothing, the
+                    payment releases automatically when the 48-hour review window ends.
                   </CardDescription>
                 </div>
               </div>

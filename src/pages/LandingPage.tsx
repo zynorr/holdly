@@ -478,8 +478,8 @@ export function LandingPage() {
               <p className="font-mono-tabular text-xs font-semibold text-[#B33F16]">02.</p>
               <p className="text-base font-bold text-[#14100E]">48-hour review window</p>
               <p className="text-sm text-[#574E47] leading-relaxed">
-                The buyer reviews delivered files and approves payout or raises an issue. Release is
-                an explicit action, not automatic.
+                The buyer reviews delivered files and approves payout or raises an issue. If nobody
+                acts, the payment releases automatically when the 48-hour window ends.
               </p>
             </div>
             <div className="py-6 md:pl-6 space-y-2">

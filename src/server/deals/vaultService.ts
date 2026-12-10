@@ -74,6 +74,8 @@ export interface VaultDealRecord {
     plaintextHash: string | null;
     fileKey?: string | null;
     manifest?: DeliveryManifest | null;
+    /** Set when the delivery row was created; drives the review window. */
+    deliveredAt?: Date | null;
   } | null;
   dispute?: VaultDisputeRecord | null;
   invoices: VaultInvoiceRecord[];

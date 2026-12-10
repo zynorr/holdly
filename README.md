@@ -50,6 +50,7 @@ The fixture experience needs no API, database, Fiber node, or wallet. Live featu
 | Live checkout: real Fiber invoice, state polling | ✅ Working | `/d/:token/pay`, `LiveCheckoutPage` |
 | Bond invoice creation and funding | ✅ Working | `POST /vault/bond-hold`, creator page |
 | Reconcile worker: both holds → `FUNDS_LOCKED` | ✅ Working | `reconcileWorker.ts` |
+| Review-window auto-release after 48h (requires ≥1h TLC buffer) | ✅ Implemented + tested | `reconcile.ts`, `reconcileWorker.ts` |
 | AES-256-GCM delivery, manifest verification, one delivery per deal | ✅ Working | `src/server/delivery/`, `src/lib/encryptedDelivery.ts` |
 | Buyer approve → release → key reveal → download/decrypt | ✅ Working | `POST /vault/approve`, buyer status page |
 | Buyer dispute + operator resolution | ✅ Working | `POST /vault/dispute`, `/vault/dispute/resolve` |
@@ -207,7 +208,7 @@ Self-hosting Fiber? Use the **release tarball**, not a debug build. Public testn
 | Area | Limitation |
 |---|---|
 | Payment UX | Testers need a Fiber wallet or the local `testnet:pay` helper; there is no hosted payer or card checkout |
-| Review window | The 48-hour window is displayed and modeled; automatic release after expiry is **not** enforced |
+| Review window | The reconcile worker releases automatically after 48h when at least 1h of TLC settle buffer remains; otherwise it raises `ADMIN_ALERT`. Covered by decision and worker tests; not yet observed live (48h wait) |
 | Disputes | Buyer can open with a text reason; evidence upload and notifications are missing |
 | Bond seizure/payout | Implemented and unit-tested, but not executed against live Fiber |
 | RUSD | Unfunded/unproven; live path is CKB only |

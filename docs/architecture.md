@@ -197,7 +197,7 @@ Code: `src/lib/encryptedDelivery.ts`, `src/server/delivery/encryptedDelivery.ts`
 | Audit | `DealEvent` exists; `AuditEvent` has no writer |
 | Notifications | None |
 | RUSD | Unproven; live path is CKB only |
-| Review expiry | No auto-release after 48h |
+| Review expiry | Worker releases after the 48h window when at least 1h of TLC settle buffer remains; otherwise it raises `ADMIN_ALERT`. Covered by decision and worker tests; not yet observed live (needs a 48h wait). |
 | Dispute evidence | Text reason only; no upload |
 
 ## 11. What is intentionally not built

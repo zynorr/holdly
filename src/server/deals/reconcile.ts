@@ -32,6 +32,9 @@ export interface ReconcileInput {
   bondTlcExpiryAt?: Date | null;
   deliveryDeadlineAt?: Date | null;
   deliveryExists?: boolean;
+  /** Delivery timestamp plus the deal's review window drive auto-release. */
+  deliveredAt?: Date | null;
+  reviewWindowHours?: number;
 }
 
 export interface ReconcileResult {
@@ -77,6 +80,20 @@ function bondTlcExpired(input: ReconcileInput): boolean {
     input.bondTlcExpiryAt !== undefined &&
     input.now >= input.bondTlcExpiryAt
   );
+}
+
+/** Leave enough TLC life to settle; otherwise an operator must act. */
+const SETTLE_BUFFER_MS = 60 * 60 * 1_000;
+
+function reviewWindowElapsed(input: ReconcileInput): boolean {
+  if (!input.deliveredAt || input.reviewWindowHours === undefined) return false;
+  const endsAt = input.deliveredAt.getTime() + input.reviewWindowHours * 60 * 60 * 1_000;
+  return input.now.getTime() >= endsAt;
+}
+
+function tlcSettleBufferAvailable(input: ReconcileInput): boolean {
+  if (!input.tlcExpiryAt) return false;
+  return input.tlcExpiryAt.getTime() - input.now.getTime() >= SETTLE_BUFFER_MS;
 }
 
 function refundBondAction(input: ReconcileInput): BondAction | undefined {
@@ -293,6 +310,23 @@ export function decideReconcileAction(input: ReconcileInput): ReconcileResult {
       }
       if (bondTlcExpired(input)) {
         return { action: 'ADMIN_ALERT', bondAction: 'ALERT' };
+      }
+
+      // The buyer had the full review window and did not act. Release the held
+      // payment to the creator once the window has elapsed, provided the TLC
+      // still has enough life to settle.
+      if (input.dealState === 'DELIVERED' && reviewWindowElapsed(input)) {
+        if (!tlcSettleBufferAvailable(input)) {
+          return { action: 'ADMIN_ALERT' };
+        }
+        const rule = allowedSystemTransition('DELIVERED', 'RELEASED');
+        if (rule) {
+          return {
+            action: 'RELEASED',
+            nextState: 'RELEASED',
+            bondAction: releaseBondAction(input),
+          };
+        }
       }
 
       // A creator who never delivers loses the bond at the delivery deadline;

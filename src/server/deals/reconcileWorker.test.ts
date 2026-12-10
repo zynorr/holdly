@@ -197,6 +197,47 @@ describe('reconcile worker', () => {
     expect(gateway.invoices.get(BOND_HASH)).toBe('Cancelled');
   });
 
+  it('auto-releases a delivered deal once the review window has elapsed', async () => {
+    const { repo, gateway, service } = setup();
+    const reviewKey = Buffer.alloc(32, 9);
+    const reviewHash = sha256PaymentHash(reviewKey);
+    const reviewPreimage = encryptPreimage(reviewKey, ENCRYPTION.key, ENCRYPTION.keyVersion);
+    repo.seedDeal({
+      publicId: 'REVIEW_WINDOW',
+      status: 'DELIVERED',
+      reviewWindowHours: 48,
+      bondBps: 0,
+      bondAmountMinor: 0n,
+      deliverySubmitted: true,
+      delivery: {
+        fileName: 'handoff.zip',
+        mimeType: 'application/zip',
+        sizeBytes: 10,
+        ciphertextHash: `0x${'44'.repeat(32)}`,
+        plaintextHash: `0x${'55'.repeat(32)}`,
+        deliveredAt: new Date(NOW.getTime() - 49 * 60 * 60 * 1_000),
+      },
+      invoices: [
+        invoiceRecord('PAYMENT', reviewHash, {
+          state: 'RECEIVED',
+          receivedAt: new Date(NOW.getTime() - 72 * 60 * 60 * 1_000),
+          tlcExpiryAt: new Date(NOW.getTime() + 2 * 60 * 60 * 1_000),
+          encryptedPreimage: reviewPreimage.ciphertext,
+          keyVersion: reviewPreimage.keyVersion,
+        }),
+      ],
+    });
+    gateway.setStatus(reviewHash, 'Received');
+
+    const [outcome] = await reconcileOnce({ repo, service, now: () => NOW });
+
+    expect(outcome?.decision).toMatchObject({ action: 'RELEASED' });
+    const deal = await repo.getDealByPublicId('REVIEW_WINDOW');
+    expect(deal?.status).toBe('RELEASED');
+    expect(deal?.invoices[0]?.state).toBe('PAID');
+  });
+
+
   it('alerts instead of refunding when a required bond disappeared', async () => {
     const { repo, gateway, service } = setup();
     repo.seedDeal({

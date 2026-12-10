@@ -1,6 +1,6 @@
 # Holdly Vault design
 
-> **Status:** implemented, wired to the API and reconcile worker, and exercised end to end on CKB testnet (deal `19BCJTBJV7ZS`: dual holds → encrypted delivery → release → key reveal → buyer decrypt). RUSD, live bond seizure payout, and automatic review-window release remain unproven. Testnet only; no real money.
+> **Status:** implemented, wired to the API and reconcile worker, and exercised end to end on CKB testnet (deal `19BCJTBJV7ZS`: dual holds → encrypted delivery → release → key reveal → buyer decrypt). RUSD and live bond seizure payout remain unproven. Automatic review-window release is implemented and covered by decision/worker tests, but has not yet been observed live because it requires a 48-hour wait. Testnet only; no real money.
 
 Holdly Vault is the product direction behind the demo: a **bonded, encrypted-delivery escrow** for small cross-border creative work. It is not a generic "hold an invoice" escrow. The buyer's payment is held, the creator posts a separate performance bond, and the deliverable remains encrypted until the payment settles.
 

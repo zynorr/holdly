@@ -70,6 +70,7 @@ function mapDeal(deal: DealWithRelations): VaultDealRecord {
           ciphertextHash: delivery.ciphertextHash,
           plaintextHash: delivery.plaintextHash,
           fileKey: delivery.fileKey,
+          deliveredAt: delivery.createdAt,
           manifest: deliveryManifestSchema.safeParse(delivery.manifest).data ?? null,
         }
       : null,

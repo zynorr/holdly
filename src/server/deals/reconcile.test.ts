@@ -19,6 +19,8 @@ function input(overrides: {
   bondTlcExpiryAt?: Date | null;
   deliveryDeadlineAt?: Date | null;
   deliveryExists?: boolean;
+  deliveredAt?: Date | null;
+  reviewWindowHours?: number;
 }) {
   return {
     dealState: overrides.dealState,
@@ -34,6 +36,8 @@ function input(overrides: {
     bondTlcExpiryAt: overrides.bondTlcExpiryAt,
     deliveryDeadlineAt: overrides.deliveryDeadlineAt,
     deliveryExists: overrides.deliveryExists,
+    deliveredAt: overrides.deliveredAt ?? null,
+    reviewWindowHours: overrides.reviewWindowHours,
   };
 }
 
@@ -354,3 +358,66 @@ describe('Holdly reconcile decision', () => {
     expect(result).toEqual({ action: 'ADMIN_ALERT', bondAction: 'ALERT' });
   });
 });
+
+describe('review-window auto-release', () => {
+  const DELIVERED_48H_AGO = new Date('2026-12-08T12:00:00Z');
+
+  it('releases once the window elapses while the TLC still has a settle buffer', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'DELIVERED',
+        invoiceState: 'RECEIVED',
+        deliveredAt: DELIVERED_48H_AGO,
+        reviewWindowHours: 48,
+        tlcExpiryAt: new Date('2026-12-11T12:00:00Z'),
+        bondRequired: true,
+        bondInvoiceState: 'RECEIVED',
+      }),
+    );
+
+    expect(result).toEqual({ action: 'RELEASED', nextState: 'RELEASED', bondAction: 'RETURN' });
+  });
+
+  it('waits while the review window is still open', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'DELIVERED',
+        invoiceState: 'RECEIVED',
+        deliveredAt: new Date('2026-12-09T12:00:00Z'),
+        reviewWindowHours: 48,
+        tlcExpiryAt: new Date('2026-12-11T12:00:00Z'),
+      }),
+    );
+
+    expect(result).toEqual({ action: 'NOOP' });
+  });
+
+  it('alerts instead of releasing when the TLC has less than an hour left', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'DELIVERED',
+        invoiceState: 'RECEIVED',
+        deliveredAt: DELIVERED_48H_AGO,
+        reviewWindowHours: 48,
+        tlcExpiryAt: new Date('2026-12-10T12:30:00Z'),
+      }),
+    );
+
+    expect(result).toEqual({ action: 'ADMIN_ALERT' });
+  });
+
+  it('does nothing when the delivery timestamp is missing', () => {
+    const result = decideReconcileAction(
+      input({
+        dealState: 'DELIVERED',
+        invoiceState: 'RECEIVED',
+        deliveredAt: null,
+        reviewWindowHours: 48,
+        tlcExpiryAt: new Date('2026-12-11T12:00:00Z'),
+      }),
+    );
+
+    expect(result).toEqual({ action: 'NOOP' });
+  });
+});
+
