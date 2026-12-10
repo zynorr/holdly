@@ -28,13 +28,14 @@ export function CreateDealPage() {
   );
   const [clientName, setClientName] = useState('Hannah Lindqvist — Northstar Studio');
   const [clientEmail, setClientEmail] = useState('hannah@northstar.example');
-  const [amountUsd, setAmountUsd] = useState('750');
+  const [amountUsd, setAmountUsd] = useState('25');
   const [deliveryDays, setDeliveryDays] = useState(String(DEFAULT_DELIVERY_DAYS));
   const [errors, setErrors] = useState<NewDealValidationErrors>({});
   const [createdPreview, setCreatedPreview] = useState<{
     title: string;
     amountCents: number;
     link: string;
+    publicId: string;
     live: boolean;
   } | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -99,6 +100,7 @@ export function CreateDealPage() {
           title: result.deal.title,
           amountCents: validation.parsedAmountCents,
           link: `${getDemoAppUrl()}/d/${result.deal.publicId}#k=${result.buyerToken}`,
+          publicId: result.deal.publicId,
           live: true,
         });
       } else {
@@ -106,6 +108,7 @@ export function CreateDealPage() {
           title: title.trim(),
           amountCents: validation.parsedAmountCents,
           link: `${getDemoAppUrl()}/d/demo-token`,
+          publicId: 'demo-token',
           live: false,
         });
       }
@@ -150,7 +153,7 @@ export function CreateDealPage() {
                 </CardTitle>
                 <CardDescription>
                   {createdPreview.live
-                    ? 'This draft is stored by the API. Payment and buyer authentication remain separate follow-up work.'
+                    ? 'Saved by the API. This link carries the buyer capability and is shown once — prepare the payment hold before you share it.'
                     : 'This local fixture link is for reviewing the product flow; it does not create a persisted deal.'}
                 </CardDescription>
               </div>
@@ -160,7 +163,7 @@ export function CreateDealPage() {
             <CopyLink
               url={createdPreview.link}
                label={createdPreview.live ? 'API public deal link' : 'Local fixture link'}
-               hint={createdPreview.live ? 'Buyer access is embedded after # — shown once; no payment invoice yet' : 'Local preview only'}
+               hint={createdPreview.live ? 'Buyer access is embedded after # — shown once. Prepare the payment hold before sharing.' : 'Local preview only'}
             />
 
             <div className="flex flex-wrap items-center gap-3">
@@ -175,7 +178,7 @@ export function CreateDealPage() {
               )}
               {createdPreview.live ? (
                 <Link
-                  to={`/deals/${createdPreview.link.split('/').pop() ?? ''}`}
+                  to={`/deals/${createdPreview.publicId}`}
                   className={buttonClasses('outline', 'md')}
                 >
                   Open creator detail
@@ -335,7 +338,7 @@ export function CreateDealPage() {
                 <Info className="h-4 w-4 text-[#B33F16] shrink-0 mt-0.5" aria-hidden="true" />
                 <p>
                   {isOutsideRecommendedRange
-                    ? 'Amounts outside the common $300–$1,000 range are accepted, but should be reviewed carefully.'
+                    ? 'Amounts outside the common $300–$1,000 range are accepted. The shared testnet wallet only covers small demo amounts, so keep test deals modest.'
                     : 'Use an amount that matches the agreed project scope.'}
                 </p>
               </div>
@@ -356,7 +359,7 @@ export function CreateDealPage() {
                     apiAccess === 'checking'
                       ? 'Checking creator session…'
                       : apiAccess === 'live'
-                        ? 'Persists an API draft — no payment invoice will be created'
+                        ? 'Creates a saved API draft; the payment hold is prepared on the next screen'
                         : 'Local preview — no invoice will be created'
                   }
                 >

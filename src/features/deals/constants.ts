@@ -47,11 +47,21 @@ export const REVIEW_WINDOW_HOURS = 48;
 export const RECOMMENDED_MIN_USD_CENTS = 30_000; // $300.00
 export const RECOMMENDED_MAX_USD_CENTS = 100_000; // $1,000.00
 
+/** Resolves the public app URL: explicit env wins, then the live browser origin. */
+export function resolveAppUrl(envUrl: string | undefined, origin: string | undefined): string {
+  if (envUrl && envUrl.length > 0) return envUrl.replace(/\/+$/, '');
+  if (origin) return origin.replace(/\/+$/, '');
+  return 'http://localhost:3000';
+}
+
 export function getDemoAppUrl(): string {
   const envUrl =
     typeof import.meta !== 'undefined' &&
     typeof (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_APP_URL === 'string'
       ? (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_APP_URL
       : undefined;
-  return envUrl && envUrl.length > 0 ? envUrl.replace(/\/$/, '') : 'https://demo.holdly.test';
+  const origin = typeof window !== 'undefined' ? window.location?.origin : undefined;
+  // Never invent a host: a copied buyer link must point at the deployment the
+  // creator is actually using.
+  return resolveAppUrl(envUrl, origin);
 }

@@ -193,7 +193,7 @@ export function CreatorDealDetailPage() {
     );
   }
 
-  const shareUrl = buyerShareUrl ?? `${getDemoAppUrl()}/d/${deal.token}`;
+  const shareUrl = buyerShareUrl ?? (isLiveDeal ? null : `${getDemoAppUrl()}/d/${deal.token}`);
 
   const handlePreparePaymentHold = async () => {
     if (!liveApiDeal) return;
@@ -872,7 +872,16 @@ export function CreatorDealDetailPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-5 space-y-4">
-              <CopyLink url={shareUrl} />
+              {shareUrl ? (
+                <CopyLink url={shareUrl} />
+              ) : (
+                <p className="text-xs text-[#574E47] leading-relaxed">
+                  No buyer link has been issued in this session. Use{' '}
+                  <span className="font-medium text-[#14100E]">Issue / rotate buyer link</span> below,
+                  then share the generated link. A link without the capability cannot open the buyer
+                  view.
+                </p>
+              )}
               {isLiveDeal ? (
                 <div className="space-y-2 rounded-xl border border-dashed border-[#CBC3B7] bg-[#F8F7F4] p-3">
                   <button
