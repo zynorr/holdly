@@ -1,6 +1,6 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppError } from '../errors';
 import { createVaultRouter, type VaultRouterDependencies } from './vaultRouter';
 import type { VaultDealRecord, VaultService } from './vaultService';
@@ -352,4 +352,91 @@ describe('operator route authorization', () => {
   });
 });
 
+});
+
+describe('hosted payment route', () => {
+  it('is disabled unless hostedPayEnabled is set', async () => {
+    const app = testApp({
+      authenticateCreator: async () => OWNER_ID,
+      getDealByPublicId: async () => DEAL,
+    });
+
+    await withServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/deals/CKBTEST/vault/pay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ role: 'PAYMENT', confirm: true }),
+      });
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({ error: { code: 'FORBIDDEN' } });
+    });
+  });
+
+  it('requires the buyer capability for a payment invoice', async () => {
+    const app = testApp({
+      authenticateCreator: async () => OWNER_ID,
+      getDealByPublicId: async () => DEAL,
+      hostedPayEnabled: true,
+    });
+
+    await withServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/deals/CKBTEST/vault/pay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ role: 'PAYMENT', confirm: true }),
+      });
+      expect(response.status).toBe(401);
+    });
+  });
+
+  it('rejects a bond payment from a different creator', async () => {
+    const hostedPayment = vi.fn();
+    const app = testApp({
+      authenticateCreator: async () => '22222222-2222-4222-8222-222222222222',
+      getDealByPublicId: async () => DEAL,
+      hostedPayEnabled: true,
+      hostedPayment,
+    });
+
+    await withServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/deals/CKBTEST/vault/pay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ role: 'BOND', confirm: true }),
+      });
+      expect(response.status).toBe(403);
+    });
+
+    expect(hostedPayment).not.toHaveBeenCalled();
+  });
+
+  it('pays the bond for the owning creator and returns the payment result', async () => {
+    const hostedPayment = vi.fn(async () => ({
+      publicId: 'CKBTEST',
+      role: 'BOND' as const,
+      amountBaseUnits: '1500000000',
+      alreadySettled: true,
+      invoiceState: 'RECEIVED' as const,
+      paymentStatus: null,
+    }));
+    const app = testApp({
+      authenticateCreator: async () => OWNER_ID,
+      getDealByPublicId: async () => DEAL,
+      hostedPayEnabled: true,
+      hostedPayment,
+    });
+
+    await withServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/deals/CKBTEST/vault/pay`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ role: 'BOND', confirm: true }),
+      });
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as { payment: { invoiceState: string } };
+      expect(body.payment.invoiceState).toBe('RECEIVED');
+    });
+
+    expect(hostedPayment).toHaveBeenCalledWith({ publicId: 'CKBTEST', role: 'BOND' });
+  });
 });

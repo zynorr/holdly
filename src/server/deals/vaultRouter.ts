@@ -9,6 +9,8 @@ import { createRuntimeVaultService } from './vaultRuntime';
 import { toVaultProjection, type VaultService } from './vaultService';
 import { authorizeDealAccess } from './dealAccess';
 import { assertBuyerCapability } from './dealAccess';
+import { createRuntimeHostedPayment } from './hostedPaymentRuntime';
+import type { HostedPaymentResult } from './hostedPayment';
 
 const publicIdParam = z.object({ publicId: z.string().min(1).max(64) });
 
@@ -26,6 +28,12 @@ const deliveryBody = z.object({
 });
 
 const payoutBody = z.object({ buyerInvoice: z.string().min(1).max(4096) });
+
+const hostedPayBody = z.object({
+  role: z.enum(['PAYMENT', 'BOND']),
+  // Require an explicit acknowledgement so a stray POST cannot move funds.
+  confirm: z.literal(true),
+});
 
 const disputeBody = z.object({
   reason: z.string().trim().min(10).max(2_000).optional(),
@@ -77,6 +85,12 @@ export interface VaultRouterDependencies {
   /** Injectable seams for route tests; production uses the runtime defaults. */
   getDealByPublicId?: typeof prismaVaultRepository.getDealByPublicId;
   createService?: () => VaultService;
+  hostedPayment?: (input: {
+    publicId: string;
+    role: 'PAYMENT' | 'BOND';
+  }) => Promise<HostedPaymentResult>;
+  /** Injectable for tests; defaults to env.HOSTED_PAY_ENABLED. */
+  hostedPayEnabled?: boolean;
 }
 
 function route(handler: VaultHandler) {
@@ -207,6 +221,41 @@ export function createVaultRouter(
       }
       const body = parse(deliveryBody, req.body, 'body');
       return { vault: await service().submitDelivery(publicId, body) };
+    }),
+  );
+
+  router.post(
+    '/deals/:publicId/vault/pay',
+    route(async (req) => {
+      if (!(dependencies.hostedPayEnabled ?? env.HOSTED_PAY_ENABLED)) {
+        throw new AppError(
+          'FORBIDDEN',
+          'hosted payments are disabled: set HOSTED_PAY_ENABLED=true to allow them',
+          403,
+        );
+      }
+      const { publicId } = parse(publicIdParam, req.params, 'publicId');
+      const body = parse(hostedPayBody, req.body, 'body');
+      const deal = await getDeal(publicId);
+      if (!deal) {
+        throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
+      }
+
+      // The buyer pays the deal invoice with the capability link. The bond is the
+      // creator's own stake, so only the owning creator may fund it.
+      if (body.role === 'PAYMENT') {
+        assertBuyerCapability(req, deal);
+      } else {
+        const creatorId = await dependencies.authenticateCreator(req);
+        if (deal.creatorId !== creatorId) {
+          throw new AppError('FORBIDDEN', 'only the owning creator can fund the bond', 403);
+        }
+      }
+
+      const hostedPayment = dependencies.hostedPayment ?? createRuntimeHostedPayment();
+      const payment = await hostedPayment({ publicId, role: body.role });
+      const updated = (await getDeal(publicId)) ?? deal;
+      return { payment, vault: toVaultProjection(updated) };
     }),
   );
 

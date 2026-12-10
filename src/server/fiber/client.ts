@@ -15,7 +15,7 @@ export interface FiberRpcResultBody {
   error?: FiberRpcErrorBody;
 }
 
-const FIBER_RPC_URL: string = env.FIBER_RPC_URL;
+const DEFAULT_FIBER_RPC_URL: string = env.FIBER_RPC_URL;
 const FIBER_TIMEOUT_MS: number = 10_000;
 
 const hash256Schema = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
@@ -240,8 +240,11 @@ export async function checkFiberHealth(): Promise<FiberHealth> {
   }
 }
 
-export async function getInvoice(paymentHash: string): Promise<FiberInvoiceResult> {
-  const result = await fiberRpc('get_invoice', [{ payment_hash: paymentHash }]);
+export async function getInvoice(
+  paymentHash: string,
+  options: { url?: string } = {},
+): Promise<FiberInvoiceResult> {
+  const result = await fiberRpc('get_invoice', [{ payment_hash: paymentHash }], options);
   return getInvoiceResultSchema.parse(result);
 }
 
@@ -307,29 +310,36 @@ export interface SendPaymentParams {
   allowSelfPayment?: boolean;
 }
 
-export async function sendPayment(params: SendPaymentParams): Promise<FiberPaymentResult> {
+export async function sendPayment(
+  params: SendPaymentParams,
+  options: { url?: string } = {},
+): Promise<FiberPaymentResult> {
   if (params.invoice.trim().length === 0) {
     throw new AppError('VALIDATION_ERROR', 'invoice must not be empty', 400);
   }
 
-  const result = await fiberRpc('send_payment', [
-    {
-      invoice: params.invoice,
-      amount: params.amount !== undefined ? toHexQuantity(params.amount) : undefined,
-      payment_hash: params.paymentHash,
-      final_tlc_expiry_delta:
-        params.finalTlcExpiryDeltaMs !== undefined ? toHexQuantity(params.finalTlcExpiryDeltaMs) : undefined,
-      tlc_expiry_limit:
-        params.tlcExpiryLimitMs !== undefined ? toHexQuantity(params.tlcExpiryLimitMs) : undefined,
-      timeout: params.timeoutSeconds !== undefined ? toHexQuantity(BigInt(params.timeoutSeconds)) : undefined,
-      max_fee_amount: params.maxFeeAmount !== undefined ? toHexQuantity(params.maxFeeAmount) : undefined,
-      max_fee_rate: params.maxFeeRate !== undefined ? toHexQuantity(params.maxFeeRate) : undefined,
-      max_parts: params.maxParts !== undefined ? toHexQuantity(params.maxParts) : undefined,
-      udt_type_script: params.udtTypeScript,
-      keysend: params.keysend,
-      allow_self_payment: params.allowSelfPayment,
-    },
-  ]);
+  const result = await fiberRpc(
+    'send_payment',
+    [
+      {
+        invoice: params.invoice,
+        amount: params.amount !== undefined ? toHexQuantity(params.amount) : undefined,
+        payment_hash: params.paymentHash,
+        final_tlc_expiry_delta:
+          params.finalTlcExpiryDeltaMs !== undefined ? toHexQuantity(params.finalTlcExpiryDeltaMs) : undefined,
+        tlc_expiry_limit:
+          params.tlcExpiryLimitMs !== undefined ? toHexQuantity(params.tlcExpiryLimitMs) : undefined,
+        timeout: params.timeoutSeconds !== undefined ? toHexQuantity(BigInt(params.timeoutSeconds)) : undefined,
+        max_fee_amount: params.maxFeeAmount !== undefined ? toHexQuantity(params.maxFeeAmount) : undefined,
+        max_fee_rate: params.maxFeeRate !== undefined ? toHexQuantity(params.maxFeeRate) : undefined,
+        max_parts: params.maxParts !== undefined ? toHexQuantity(params.maxParts) : undefined,
+        udt_type_script: params.udtTypeScript,
+        keysend: params.keysend,
+        allow_self_payment: params.allowSelfPayment,
+      },
+    ],
+    options,
+  );
   return paymentResultSchema.parse(result);
 }
 
@@ -401,7 +411,11 @@ export async function cancelInvoice(paymentHash: string): Promise<FiberInvoiceRe
  * Fiber's JSON-RPC server (jsonrpsee) expects `params` to be an array, even for
  * no-argument methods. `node_info` must use `[]`, not `{}`.
  */
-export async function fiberRpc<T>(method: string, params: readonly unknown[]): Promise<T> {
+export async function fiberRpc<T>(
+  method: string,
+  params: readonly unknown[],
+  options: { url?: string } = {},
+): Promise<T> {
   if (!Array.isArray(params)) {
     throw new AppError('INTERNAL', `Fiber RPC ${method} params must be an array`, 500);
   }
@@ -410,7 +424,7 @@ export async function fiberRpc<T>(method: string, params: readonly unknown[]): P
   const timeout = setTimeout(() => controller.abort(), FIBER_TIMEOUT_MS);
 
   try {
-    const response = await fetch(FIBER_RPC_URL, {
+    const response = await fetch(options.url ?? DEFAULT_FIBER_RPC_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),

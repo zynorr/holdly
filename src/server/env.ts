@@ -27,6 +27,15 @@ const optionalUuid = z.preprocess(
   z.string().uuid().optional(),
 );
 
+/** Env booleans arrive as strings; `Boolean('false')` is true, so parse explicitly. */
+function booleanFlag(fallback: boolean) {
+  return z.preprocess((value) => {
+    if (value === undefined || value === '') return fallback;
+    if (typeof value === 'boolean') return value;
+    return ['1', 'true', 'yes', 'on'].includes(String(value).trim().toLowerCase());
+  }, z.boolean());
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3002),
@@ -34,6 +43,9 @@ const envSchema = z.object({
   // by the API. The server must not require frontend-only configuration.
   DATABASE_URL: optionalString,
   FIBER_RPC_URL: z.string().url().default('http://127.0.0.1:8237'),
+  // The demo payer node. Only used by the hosted pay action; the merchant node
+  // above still issues and settles invoices.
+  FIBER_BUYER_RPC_URL: z.string().url().default('http://127.0.0.1:8227'),
   // JSON-encoded Fiber Script for the configured RUSD UDT. Required before
   // issuing any RUSD invoice; never fall back to a CKB invoice implicitly.
   FIBER_RUSD_TYPE_SCRIPT: optionalString,
@@ -63,6 +75,10 @@ const envSchema = z.object({
   // until a full user/session authentication system is implemented.
   CREATOR_API_TOKEN: optionalSecret,
   CREATOR_API_USER_ID: optionalUuid,
+  // Hosted testnet payment: the API pays an open invoice from the buyer node so
+  // a tester does not need a local Fiber CLI. Disabled unless explicitly enabled.
+  HOSTED_PAY_ENABLED: booleanFlag(false),
+  HOSTED_PAY_MAX_USD_CENTS: z.coerce.number().int().min(1).max(10_000_000).default(100_000),
   // Browser creator-session lifetime. Sessions are stored hashed in PostgreSQL
   // and delivered through an httpOnly cookie.
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24 * 90).default(168),

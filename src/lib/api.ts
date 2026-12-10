@@ -277,6 +277,38 @@ export async function getVault(publicId: string): Promise<VaultProjection> {
   return body.vault;
 }
 
+export interface HostedPaymentSummary {
+  publicId: string;
+  role: 'PAYMENT' | 'BOND';
+  amountBaseUnits: string;
+  alreadySettled: boolean;
+  invoiceState: string;
+  paymentStatus: string | null;
+}
+
+/**
+ * Pays an open invoice from the shared testnet payer node. A buyer capability
+ * authorizes the payment invoice; the creator session authorizes the bond.
+ */
+export async function payHostedInvoice(
+  publicId: string,
+  role: 'PAYMENT' | 'BOND',
+): Promise<{ payment: HostedPaymentSummary; vault: VaultProjection }> {
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/deals/${encodeURIComponent(publicId)}/vault/pay`,
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json',
+        ...buyerHeaders(publicId),
+      },
+      body: JSON.stringify({ role, confirm: true }),
+    },
+  );
+  return parseResponse<{ payment: HostedPaymentSummary; vault: VaultProjection }>(response);
+}
+
 /** Buyer approval releases the payment and reveals the delivery key. */
 export async function approveDeal(publicId: string): Promise<VaultProjection> {
   const response = await fetch(`${getApiBaseUrl()}/api/deals/${encodeURIComponent(publicId)}/vault/approve`, {

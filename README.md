@@ -46,6 +46,7 @@ The fixture experience needs no API, database, Fiber node, or wallet. Live featu
 | API-backed deal drafts with a **default 15% bond** | ✅ Working | `POST /api/deals`, `src/pages/CreateDealPage.tsx` |
 | Buyer capability links (`#k=…`, hashed, rotatable) | ✅ Working | `src/server/deals/buyerToken.ts`, `dealAccess.ts` |
 | Creator prepares the commitment-first payment hold | ✅ Working | `POST /vault/payment-hold`, creator page |
+| Hosted payment and bond funding from the shared testnet wallet | ✅ Working | `POST /vault/pay`, live checkout, creator bond card |
 | Live checkout: real Fiber invoice, state polling | ✅ Working | `/d/:token/pay`, `LiveCheckoutPage` |
 | Bond invoice creation and funding | ✅ Working | `POST /vault/bond-hold`, creator page |
 | Reconcile worker: both holds → `FUNDS_LOCKED` | ✅ Working | `reconcileWorker.ts` |

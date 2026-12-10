@@ -30,6 +30,7 @@ import {
   hasCreatorAccess,
   createPaymentHold,
   requestBondHold,
+  payHostedInvoice,
   rotateBuyerTokenForDeal,
   submitEncryptedDelivery,
   type ApiDeal,
@@ -157,6 +158,8 @@ export function CreatorDealDetailPage() {
   const [preparedKey, setPreparedKey] = useState<{ deliveryKey: string; commitment: string } | null>(null);
   const [bondBusy, setBondBusy] = useState(false);
   const [bondError, setBondError] = useState<string | null>(null);
+  const [bondFunding, setBondFunding] = useState(false);
+  const [bondPayError, setBondPayError] = useState<string | null>(null);
 
   if (!deal) {
     return (
@@ -208,6 +211,21 @@ export function CreatorDealDetailPage() {
       setBondError(error instanceof Error ? error.message : 'Unable to create the bond hold.');
     } finally {
       setBondBusy(false);
+    }
+  };
+
+  const handleFundBondHosted = async () => {
+    if (!liveApiDeal) return;
+    setBondFunding(true);
+    setBondPayError(null);
+    try {
+      const result = await payHostedInvoice(liveApiDeal.publicId, 'BOND');
+      setLiveVault(result.vault);
+      setLiveDeal(mapLiveDeal(liveApiDeal, result.vault));
+    } catch (error) {
+      setBondPayError(error instanceof Error ? error.message : 'The hosted bond payment failed.');
+    } finally {
+      setBondFunding(false);
     }
   };
 
@@ -486,6 +504,28 @@ export function CreatorDealDetailPage() {
 
             {liveVault.bondInvoice?.invoiceString ? (
               <CopyLink url={liveVault.bondInvoice.invoiceString} label="Bond hold invoice" hint="pay from your creator wallet" />
+            ) : null}
+
+            {liveVault.bondInvoice?.state === 'OPEN' ? (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  className={buttonClasses('primary', 'md')}
+                  onClick={handleFundBondHosted}
+                  disabled={bondFunding}
+                >
+                  {bondFunding ? 'Funding from testnet wallet…' : 'Fund bond from shared testnet wallet'}
+                </button>
+                <p className="text-xs text-[#574E47]">
+                  Pays the bond invoice from the demo Fiber buyer node. Testnet CKB only — your own
+                  wallet is not connected.
+                </p>
+                {bondPayError ? (
+                  <p role="alert" className="text-xs text-[#B42318]">
+                    {bondPayError}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
 
             {liveVault.bondInvoice ? (

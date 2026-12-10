@@ -10,6 +10,7 @@ import {
   captureBuyerTokenFromHash,
   getPublicDeal,
   getVault,
+  payHostedInvoice,
   type ApiDeal,
   type VaultProjection,
 } from '../lib/api';
@@ -29,6 +30,8 @@ export function LiveCheckoutPage({ token }: { token: string }) {
   const [vault, setVault] = useState<VaultProjection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
 
   useEffect(() => {
     captureBuyerTokenFromHash(token);
@@ -90,6 +93,19 @@ export function LiveCheckoutPage({ token }: { token: string }) {
 
   const fees = calculateDealFees(Number(deal.amountMinor));
   const invoice = vault.paymentInvoice;
+
+  const handleHostedPay = async () => {
+    setPaying(true);
+    setPayError(null);
+    try {
+      const result = await payHostedInvoice(token, 'PAYMENT');
+      if (result.vault) setVault(result.vault);
+    } catch (cause) {
+      setPayError(cause instanceof Error ? cause.message : 'The hosted testnet payment failed.');
+    } finally {
+      setPaying(false);
+    }
+  };
 
 
   return (
@@ -198,11 +214,34 @@ export function LiveCheckoutPage({ token }: { token: string }) {
             </div>
 
             <div className="flex flex-wrap gap-3">
+              {invoice.state === 'OPEN' ? (
+                <button
+                  type="button"
+                  onClick={handleHostedPay}
+                  disabled={paying}
+                  className={buttonClasses('primary', 'md')}
+                >
+                  {paying ? 'Paying from testnet wallet…' : 'Pay from shared testnet wallet'}
+                </button>
+              ) : null}
               <Link to={`/d/${token}/status`} className={buttonClasses('outline', 'md')}>
                 <Wallet className="h-4 w-4" aria-hidden="true" />
                 Open live deal status
               </Link>
             </div>
+
+            {invoice.state === 'OPEN' ? (
+              <p className="text-xs text-[#574E47]">
+                The shared wallet pays from the demo Fiber buyer node. It holds testnet CKB only —
+                no card, no real money, and the payment stays in escrow until you approve.
+              </p>
+            ) : null}
+
+            {payError ? (
+              <p role="alert" className="text-xs text-[#DC2626]">
+                {payError}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
       )}

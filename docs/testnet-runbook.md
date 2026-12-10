@@ -31,6 +31,10 @@ npm run worker:reconcile
    - Copy the buyer link (capability token after `#`).
 3. Pay the buyer invoice from the local buyer node (testnet helper):
 
+The buyer can pay directly from the checkout page with **Pay from shared testnet wallet**, and the creator can fund the bond from the deal page with **Fund bond from shared testnet wallet**. Both call `POST /vault/pay` on the demo payer node.
+
+CLI fallback when `HOSTED_PAY_ENABLED=false`:
+
 ```bash
 npm run testnet:pay -- --deal <PUBLIC_ID> --role payment
 ```
@@ -41,6 +45,8 @@ The deal moves to `AWAITING_BOND` and a bond invoice is issued automatically.
 ## 2. Fund the bond
 
 The creator page polls the vault and shows the bond invoice once the payment is received.
+
+The creator page's **Fund bond from shared testnet wallet** button covers this step. CLI fallback:
 
 ```bash
 npm run testnet:pay -- --deal <PUBLIC_ID> --role bond
@@ -97,3 +103,8 @@ The full path was executed against CKB testnet on 2026-12-09 with deal `19BCJTBJ
 - Payment and bond funding require Fiber testnet wallets/nodes. There is no hosted wallet, card checkout, or fiat on-ramp.
 - The helper pays both invoices from the configured buyer node so a single tester can complete the flow.
 - M-Pesa sandbox payout, card checkout, KYC, and mainnet settlement are post-hackathon and absent from the UI.
+
+## Hosted payer verification (live)
+
+Deal `EFY5EACHUWRP` was funded without the CLI: `POST /vault/pay` (buyer capability) -> payment `RECEIVED` -> reconcile `AWAITING_BOND` -> `POST /vault/pay` (creator session, role BOND) -> bond `RECEIVED` -> `FUNDS_LOCKED`.
+
