@@ -15,6 +15,8 @@ A buyer pays into a CKB Fiber hold invoice, the creator posts a delivery bond, a
 </div>
 
 > **Testnet only.** No mainnet deployment and no real-money transactions. Card checkout, KYC, M-Pesa payout, and RUSD settlement are not implemented.
+>
+> The live API runs on the operator's machine beside two Fiber testnet nodes. Fixture pages (`/demo`, fixture deal links) work even when that host is offline.
 
 ---
 
@@ -433,6 +435,7 @@ This is a capability map, not an official event rubric (no rubric was provided i
 | [docs/architecture.md](docs/architecture.md) | Components, data model, state machine, trust boundaries |
 | [docs/demo-guide.md](docs/demo-guide.md) | How to explore the deployed product |
 | [docs/development.md](docs/development.md) | Setup, services, scripts, troubleshooting |
+| [docs/getting-started.md](docs/getting-started.md) | Short quickstart for the three run modes |
 | [docs/security.md](docs/security.md) | Auth, secrets, data handling, limitations |
 | [docs/api.md](docs/api.md) | Every endpoint, auth model, errors |
 | [docs/reviewer-guide.md](docs/reviewer-guide.md) | Five-minute code tour |
