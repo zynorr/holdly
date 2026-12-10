@@ -51,6 +51,17 @@ The URL is `https://<machine>.<tailnet>.ts.net:8443`. Funnel only accepts ports 
 
 **Never funnel 8227 or 8237.** Fiber RPC has no authentication of its own.
 
+### Fallback when Tailscale is not installed
+
+A Cloudflare Quick Tunnel needs no account and no admin rights, but the URL changes every time `cloudflared` restarts:
+
+```powershell
+curl.exe -sSL -o tools\cloudflared.exe https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
+.\tools\cloudflared.exe tunnel --url http://localhost:8443 --no-autoupdate
+```
+
+Copy the printed `https://<random>.trycloudflare.com` into Pages `API_ORIGIN`. Use Tailscale Funnel or a named Cloudflare Tunnel when the URL must stay stable across restarts.
+
 ## 4. Point the UI at it
 
 Cloudflare Pages → project → **Settings → Environment variables**:

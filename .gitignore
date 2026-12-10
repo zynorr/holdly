@@ -34,3 +34,4 @@ scripts/fiber-spike/.env.local
 .local-api.*
 .tmp-*
 .live-*
+tools/
