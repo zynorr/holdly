@@ -107,4 +107,3 @@ The full path was executed against CKB testnet on 2026-12-09 with deal `19BCJTBJ
 ## Hosted payer verification (live)
 
 Deal `EFY5EACHUWRP` was funded without the CLI: `POST /vault/pay` (buyer capability) -> payment `RECEIVED` -> reconcile `AWAITING_BOND` -> `POST /vault/pay` (creator session, role BOND) -> bond `RECEIVED` -> `FUNDS_LOCKED`.
-
