@@ -59,6 +59,14 @@ After the 1 CKB settled test, `list_channels` reports:
 
 The 7-day cancel test left a `RemoveAckConfirmed` pending TLC for `0xf4c608…` on both sides. It is a cleanup record, not locked balance; local/remote balances are already back to 399/1. Do not treat a pending removal as a new payment.
 
+**After restarting the nodes, reconnect them before paying.** `list_channels` can show `ChannelReady` while `list_peers` no longer contains the counterparty; in that state `send_payment` fails with `Insufficient balance: max outbound liquidity 0`. Connect with an explicit address:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"connect_peer","params":[{"address":"/ip4/127.0.0.1/tcp/8238"}]}
+```
+
+Run that on the buyer (target = merchant P2P `8238`) and the mirror on the merchant (target `8228`). `connect_peer` by pubkey only works when the address is already known, which a fresh restart does not guarantee.
+
 Secrets (node keys, RPC passwords, preimages) are **not** in this file. They live in the gitignored `scripts/fiber-spike/.env.local` and `node-*/ckb/key`.
 
 ---
