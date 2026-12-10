@@ -51,15 +51,23 @@ const text = await readFile(ENV_PATH, 'utf8').catch(() => {
   throw new Error('No .env found. Copy .env.example to .env and fill it first.');
 });
 const env = parseEnv(text);
+const previousText = await readFile(OUT_PATH, 'utf8').catch(() => null);
+const previous = previousText ? parseEnv(previousText) : new Map();
+const usable = (value) => typeof value === 'string' && value.trim() !== '' && !value.trim().startsWith('<');
+const prefer = (key, fallback) => (usable(previous.get(key)) ? previous.get(key) : fallback);
 
 const databaseUrl = requireValue(env, 'DATABASE_URL');
-const fiberRpc = requireValue(env, 'FIBER_RPC_URL');
-const fiberBuyerRpc = env.get('FIBER_BUYER_RPC_URL') || 'http://127.0.0.1:8227';
+const fiberRpc = prefer('FIBER_RPC_URL', requireValue(env, 'FIBER_RPC_URL'));
+const fiberBuyerRpc = prefer('FIBER_BUYER_RPC_URL', env.get('FIBER_BUYER_RPC_URL') || 'http://127.0.0.1:8227');
 const preimageKey = requireValue(env, 'PREIMAGE_ENCRYPTION_KEY');
 const operatorToken = requireValue(env, 'VAULT_OPERATOR_TOKEN');
-const reconcileToken = env.get('RECONCILE_TRIGGER_TOKEN') || randomBytes(32).toString('hex');
+const reconcileToken = prefer('RECONCILE_TRIGGER_TOKEN', env.get('RECONCILE_TRIGGER_TOKEN') || randomBytes(32).toString('hex'));
 const creatorToken = env.get('CREATOR_API_TOKEN') || '';
 const creatorUserId = env.get('CREATOR_API_USER_ID') || '';
+const s3Endpoint = prefer('DELIVERY_S3_ENDPOINT', '<https://ACCOUNT_ID.r2.cloudflarestorage.com>');
+const s3Bucket = prefer('DELIVERY_S3_BUCKET', '<private-bucket-name>');
+const s3AccessKey = prefer('DELIVERY_S3_ACCESS_KEY_ID', '<access-key-id>');
+const s3SecretKey = prefer('DELIVERY_S3_SECRET_ACCESS_KEY', '<secret-access-key>');
 
 const lines = [
   '# Render environment — generated from .env. NEVER COMMIT THIS FILE.',
@@ -88,11 +96,11 @@ const lines = [
   '# Fill these from Cloudflare R2 (or another S3-compatible provider).',
   '# The API refuses to start in production without them.',
   'DELIVERY_STORAGE_DRIVER=s3',
-  'DELIVERY_S3_ENDPOINT=<https://ACCOUNT_ID.r2.cloudflarestorage.com>',
+  `DELIVERY_S3_ENDPOINT=${s3Endpoint}`,
   'DELIVERY_S3_REGION=auto',
-  'DELIVERY_S3_BUCKET=<private-bucket-name>',
-  'DELIVERY_S3_ACCESS_KEY_ID=<access-key-id>',
-  'DELIVERY_S3_SECRET_ACCESS_KEY=<secret-access-key>',
+  `DELIVERY_S3_BUCKET=${s3Bucket}`,
+  `DELIVERY_S3_ACCESS_KEY_ID=${s3AccessKey}`,
+  `DELIVERY_S3_SECRET_ACCESS_KEY=${s3SecretKey}`,
   'DELIVERY_S3_FORCE_PATH_STYLE=true',
   'LOG_LEVEL=info',
   '',

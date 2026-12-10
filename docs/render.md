@@ -33,7 +33,7 @@ Generate a local, gitignored template from your existing `.env`:
 npm run render:env
 ```
 
-This writes `.env.render` with `DATABASE_URL`, the existing preimage/operator tokens, optional creator credentials, a fresh `RECONCILE_TRIGGER_TOKEN`, and S3 placeholders. It prints only classifications, never values. Open the file and copy each value into Render. **Do not commit `.env.render`.**
+This writes `.env.render` with `DATABASE_URL`, the existing preimage/operator tokens, optional creator credentials, a fresh `RECONCILE_TRIGGER_TOKEN`, and S3 placeholders. It prints only classifications, never values. Rerunning preserves values you have already filled in `.env.render` (R2 keys, public Fiber URLs, reconcile token), so it will not overwrite them. Open the file and copy each value into Render. **Do not commit `.env.render`.**
 
 | Variable | Required | Notes |
 |---|---|---|
