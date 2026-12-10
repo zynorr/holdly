@@ -79,6 +79,13 @@ You need one account and one browser. Open the buyer link in a second tab.
 
 **Observe:** the deal becomes **Released**, the key is revealed, and the page reports that the commitment, ciphertext hash, AES-GCM authentication, plaintext hash, and size were verified before the file was saved. The downloaded file should match what you uploaded.
 
+### 8. Open the receipt
+
+1. Return to the creator tab and click **View receipt**.
+2. Optionally use **Print receipt** to save a PDF from the browser.
+
+**Observe:** the receipt is built from the live vault — modelled fees, bond status, the real payment and bond invoice states in base units, and the delivery hashes. This is the live receipt, not the fixture preview.
+
 ## What to look at if you only have two minutes
 
 1. `/demo` — nine states, all labelled.

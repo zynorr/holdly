@@ -74,6 +74,7 @@ No smart contract is deployed. The escrow rules live in the vault service and th
 - Browser-side AES-256-GCM delivery with manifest and hash verification.
 - Buyer approval, dispute, and verified download.
 - Operator release, refund, seizure, bond payout, and dispute resolution.
+- Printable creator receipts for API deals, built from real fees, bond, invoice states, and delivery hashes.
 - Reconcile worker plus a token-protected HTTP trigger for cron hosting.
 - Readiness contract, idempotency, and one-delivery-per-deal enforcement.
 - Nine-state fixture gallery for UI review without a database.
@@ -84,6 +85,6 @@ No smart contract is deployed. The escrow rules live in the vault service and th
 
 **Implemented but not yet observed live:** automatic release at the end of the 48-hour review window (unit and worker tested; needs a 48-hour wait).
 
-**Deliberately absent:** live receipts for API deals, dispute evidence upload, notifications, rate limiting, CSRF middleware, an audit-event writer, RUSD settlement, M-Pesa payout, card checkout, KYC, and mainnet.
+**Deliberately absent:** dispute evidence upload, notifications, rate limiting, CSRF middleware, an audit-event writer, RUSD settlement, M-Pesa payout, card checkout, KYC, and mainnet.
 
 See [`architecture.md`](architecture.md) for how the pieces fit and [`../README.md`](../README.md) for status and setup.

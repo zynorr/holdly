@@ -88,13 +88,14 @@ Everything below is implemented in this repository. The **Evidence** column poin
 | Encrypted delivery | Browser AES-256-GCM, SHA-256 manifest, 10 MiB cap, exactly one delivery per deal | The server never sees plaintext, and the deliverable cannot be swapped later | `src/lib/encryptedDelivery.ts`, `POST /vault/delivery` |
 | Buyer approve / dispute | Buyer capability authorizes release or a dispute with a reason | The buyer controls the money after delivery | `POST /vault/approve`, `POST /vault/dispute` |
 | Verified download | Buyer fetches the released key and ciphertext, decrypts locally, checks commitment, ciphertext hash, AES-GCM tag, plaintext hash, and size | The buyer can prove the file matches what was committed | `src/components/holdly/BuyerDeliveryCard.tsx` |
+| Live receipts | Creator receipt built from real fees, bond, Fiber invoice states, and delivery hashes; print-friendly | Both sides have a settlement record without a PDF service | `ReceiptPage`, `buildLiveReceipt` |
 | Operator console | Release, refund, seize bond, pay a seized bond, resolve a dispute with a header token | Every terminal money path is reachable when something goes wrong | `/admin`, `vaultRouter.ts` |
 | Reconcile worker | Advances `AWAITING_BOND → FUNDS_LOCKED`, refunds, bond return/seizure, admin alerts, and 48h auto-release | State follows Fiber, not a stale form | `src/server/deals/reconcileWorker.ts` |
 | Idempotency | `Idempotency-Key` replays completed mutations and blocks concurrent duplicates | A double click or retry cannot move money twice | `src/server/idempotency.ts` |
 | Readiness contract | `/api/ready` checks database, Fiber, storage, preimage key, creator auth, operator auth | A deployment cannot silently claim it is ready | `src/server/readiness.ts` |
 | Fixture gallery | Nine deal states rendered without a database | A reviewer can inspect every UI state offline | `/demo`, `src/features/deals/mock-data.ts` |
 
-**Partially implemented or deliberately absent** — stated here so the list above is not over-read: live receipts for API deals (fixtures only), dispute evidence upload (text reason only), notifications, rate limiting, CSRF middleware, audit-event writer, RUSD settlement, M-Pesa payout, card checkout, KYC, and mainnet. See [Status and limitations](#status-and-limitations).
+**Partially implemented or deliberately absent** — stated here so the list above is not over-read: dispute evidence upload (text reason only), notifications, rate limiting, CSRF middleware, audit-event writer, RUSD settlement, M-Pesa payout, card checkout, KYC, and mainnet. See [Status and limitations](#status-and-limitations).
 
 ## Product preview
 
@@ -387,7 +388,7 @@ The product has been exercised end to end on CKB testnet in the deployed UI: cre
 | Hosted payment and bond funding | Working; shared testnet wallet, capped at `HOSTED_PAY_MAX_USD_CENTS` |
 | Browser encryption, R2 storage, verified download | Working; ciphertext stored in R2 and decrypted locally in the deployed run |
 | 48h auto-release | Implemented and tested; **not yet observed live** (requires a 48-hour wait) |
-| Live receipts | Fixtures only; API deals have no printable receipt yet |
+| Live receipts | Working for API deals: creator-side printable receipt built from real fees, bond, invoice states, and delivery hashes (no PDF export) |
 | Dispute evidence | Text reason only; no file upload |
 | Notifications | None; parties poll the UI |
 | Rate limiting, CSRF middleware, audit-event writer | **Not implemented** |
@@ -401,14 +402,13 @@ The product has been exercised end to end on CKB testnet in the deployed UI: cre
 
 Ordered by value after the hackathon:
 
-1. **Live receipts** generated from real invoices, fees, and bond return.
-2. **Dispute evidence upload** and an operator dispute queue.
-3. **Notifications** (email or chat) for payment, delivery, approval, and review expiry.
-4. **Rate limiting, CSRF/origin checks, audit-event writer, and log redaction** before any public deployment.
-5. **M-Pesa sandbox payout** as a post-escrow withdrawal rail.
-6. **RUSD settlement** once the testnet UDT path is proven end to end.
-7. **Hosted-LSP wallets** so a tester does not need an operator-run Fiber node ([evaluation](docs/fiber-lsp-sdk.md)).
-8. **Mainnet readiness**: independent security review, key management, monitoring, and incident response.
+1. **Dispute evidence upload** and an operator dispute queue.
+2. **Notifications** (email or chat) for payment, delivery, approval, and review expiry.
+3. **Rate limiting, CSRF/origin checks, audit-event writer, and log redaction** before any public deployment.
+4. **M-Pesa sandbox payout** as a post-escrow withdrawal rail.
+5. **RUSD settlement** once the testnet UDT path is proven end to end.
+6. **Hosted-LSP wallets** so a tester does not need an operator-run Fiber node ([evaluation](docs/fiber-lsp-sdk.md)).
+7. **Mainnet readiness**: independent security review, key management, monitoring, and incident response.
 
 ## Reviewer map
 

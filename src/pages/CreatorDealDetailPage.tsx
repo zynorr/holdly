@@ -816,16 +816,13 @@ export function CreatorDealDetailPage() {
                 </div>
               </CardHeader>
               <CardContent className="pt-5 flex flex-wrap gap-3">
-                {isLiveDeal ? (
-                  <p className="text-sm text-[#574E47]">Printable receipts are available for fixture previews only.</p>
-                ) : (
-                  <>
-                    <Link to={`/deals/${deal.id}/receipt`} className={buttonClasses('outline', 'md')}>
-                      <Receipt className="h-4 w-4" aria-hidden="true" />
-                      <span>View receipt preview</span>
-                    </Link>
-                  </>
-                )}
+                <Link
+                  to={`/deals/${isLiveDeal ? deal.token : deal.id}/receipt`}
+                  className={buttonClasses('outline', 'md')}
+                >
+                  <Receipt className="h-4 w-4" aria-hidden="true" />
+                  <span>{isLiveDeal ? 'View receipt' : 'View receipt preview'}</span>
+                </Link>
               </CardContent>
             </Card>
           ) : null}
@@ -839,13 +836,12 @@ export function CreatorDealDetailPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-5 flex flex-wrap gap-3">
-                {isLiveDeal ? (
-                  <p className="text-sm text-[#574E47]">Receipt printing is not available for live deals yet.</p>
-                ) : (
-                  <Link to={`/deals/${deal.id}/receipt`} className={buttonClasses('outline', 'sm')}>
-                    View closed receipt preview
-                  </Link>
-                )}
+                <Link
+                  to={`/deals/${isLiveDeal ? deal.token : deal.id}/receipt`}
+                  className={buttonClasses('outline', 'sm')}
+                >
+                  {isLiveDeal ? 'View receipt' : 'View closed receipt preview'}
+                </Link>
                 <Link to="/deals/new" className={buttonClasses('ghost', 'sm')}>
                   Create a new deal
                 </Link>
@@ -906,11 +902,12 @@ export function CreatorDealDetailPage() {
                 </div>
               ) : null}
               <div className="flex flex-wrap gap-2">
-                {!isLiveDeal ? (
-                  <Link to={`/deals/${deal.id}/receipt`} className={buttonClasses('outline', 'sm')}>
-                    Receipt preview
-                  </Link>
-                ) : null}
+                <Link
+                  to={`/deals/${isLiveDeal ? deal.token : deal.id}/receipt`}
+                  className={buttonClasses('outline', 'sm')}
+                >
+                  {isLiveDeal ? 'Receipt' : 'Receipt preview'}
+                </Link>
               </div>
             </CardContent>
           </Card>
