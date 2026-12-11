@@ -66,7 +66,11 @@ The rules live in `src/server/deals/vaultService.ts`; the sequence diagram below
 
 Real captures from the deployed app (deal `8IERNYRSCU8T`). Prefer motion? Watch the [3-minute demo](demo/holdly-demo.mp4), recorded live in the product with a voiceover:
 
-[Landing](docs/assets/screenshots/landing.png) · [Sign-up](docs/assets/screenshots/signup.png) · [Checkout open](docs/assets/screenshots/checkout-open.png) · [Checkout paid](docs/assets/screenshots/checkout-paid.png) · [Bond funded](docs/assets/screenshots/bond-funded.png) · [Delivered](docs/assets/screenshots/delivered.png) · [Released](docs/assets/screenshots/released.png) · [Verified download](docs/assets/screenshots/download-verified.png) · [Live receipt](docs/assets/screenshots/live-receipt.png)
+[Landing](docs/assets/screenshots/landing.png) · [Sign-up](docs/assets/screenshots/signup.png) · [Checkout open](docs/assets/screenshots/checkout-open.png) · [Checkout paying](docs/assets/screenshots/checkout-paying.png) · [Bond funded](docs/assets/screenshots/bond-funded.png) · [Delivered](docs/assets/screenshots/delivered.png) · [Released](docs/assets/screenshots/released.png) · [Verified download](docs/assets/screenshots/download-verified.png) · [Live receipt](docs/assets/screenshots/live-receipt.png)
+
+All nine are frames from the recorded run of deal `YE7TEUDTULDL`, not mockups.
+The step-by-step walkthrough, including which steps are assisted, is in
+[docs/demo-journey.md](docs/demo-journey.md).
 
 ## How it works
 
@@ -203,14 +207,25 @@ Setup detail: [`docs/run-locally.md`](docs/run-locally.md). Live walkthrough:
 
 Nothing below is a screenshot of a claim. Each item can be re-derived.
 
-### On-chain: the Fiber channel that carried the escrow payments
+### On-chain: the channel that carried the escrow payments
+
+Checked with `get_transaction` against the public testnet node: status `committed`,
+block `0x0549c11a18eab29d1f05b85f12c882037e7f938dccab5896287c8f0a5a2e60d3`.
 
 | Field | Value |
 |---|---|
 | Network | CKB **testnet** |
 | Channel funding transaction | `0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037` |
-| Confirmed in block | `0x0549c11a18eab29d1f05b85f12c882037e7f938dccab5896287c8f0a5a2e60d3` |
+| Committed in block | `0x0549c11a18eab29d1f05b85f12c882037e7f938dccab5896287c8f0a5a2e60d3` |
+| Channel outpoint (both nodes) | `0x95589441…037000000000` — output 0, **600 CKB**, locked by Fiber's funding script |
+| Channel id (both nodes) | `0x46ebe88dc6bd2387246c1b8c69853fa0d1ff771e5acd8f47bfc3c2141770a0eb` |
 | Explorer | https://explorer.nervos.org/transaction/0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037 |
+
+Decoding that transaction shows output 0 paying 600 CKB to Fiber's funding lock
+(`0x6c67887f…`), with change to both node addresses — and `list_channels` on both
+nodes reports exactly that outpoint as the live channel. So the hash is not a
+transfer that merely looks related; it is the funding output the running nodes
+settle against.
 
 ### Commitment-first key: verify with one command
 
@@ -310,12 +325,13 @@ The API never receives plaintext: it stores ciphertext, manifest, hashes and an 
 | [run-locally.md](docs/run-locally.md) | The three run modes in detail |
 | [testnet-runbook.md](docs/testnet-runbook.md) | Live CKB walkthrough and recorded states |
 | [reviewer-guide.md](docs/reviewer-guide.md) | Code tour and the questions a judge is likely to ask |
+| [demo-journey.md](docs/demo-journey.md) | One complete journey, where Fiber is used, and what is assisted |
 | [cloudflare-pages.md](docs/cloudflare-pages.md) | UI hosting with a same-origin API proxy |
 | [tailnet-hosting.md](docs/tailnet-hosting.md) | Running the API beside Fiber on the operator host |
 
 ## Team and links
 
-Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [holdly-demo.mp4](demo/holdly-demo.mp4) (3 minutes, live screen recording).
+Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [holdly-demo.mp4](demo/holdly-demo.mp4) — 3:21, a live screen recording of deal `YE7TEUDTULDL` from sign-up to verified download, with a voiceover that names the one assisted step.
 
 [Live demo](https://holdly.pages.dev) · [Repository](https://github.com/zynorr/holdly) · [Evidence](#evidence-you-can-check)
 
