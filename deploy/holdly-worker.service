@@ -1,0 +1,22 @@
+[Unit]
+Description=Holdly reconcile worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=holdly
+Group=holdly
+WorkingDirectory=/opt/holdly
+EnvironmentFile=/opt/holdly/.env
+Environment=RECONCILE_INTERVAL_MS=15000
+ExecStart=/usr/bin/npm run worker:reconcile
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

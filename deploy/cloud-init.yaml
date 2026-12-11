@@ -1,0 +1,24 @@
+#cloud-config
+package_update: true
+packages:
+  - git
+  - curl
+  - ufw
+
+users:
+  - name: holdly
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+
+runcmd:
+  - mkdir -p /opt/holdly
+  - chown holdly:holdly /opt/holdly
+  - sudo -u holdly git clone https://github.com/zynorr/holdly.git /opt/holdly || true
+  - |
+    cat > /etc/motd <<'EOF'
+    Holdly Droplet ready.
+
+    1. Copy .env.render to /opt/holdly/.env (chmod 600, owner holdly).
+    2. Run: cd /opt/holdly && HOLDLY_DOMAIN=<hostname> sudo -E bash deploy/setup.sh
+    3. See docs/digitalocean.md for Fiber and Pages steps.
+    EOF
