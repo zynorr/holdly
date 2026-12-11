@@ -27,6 +27,8 @@
     "testnet:public-node": "tsx scripts/fiber-public-node.ts",
     "testnet:host": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-testnet-host.ps1",
     "testnet:host:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-testnet-host.ps1",
+    "host:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1",
+    "host:uninstall": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/uninstall-autostart.ps1",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "node -e \"const fs=require('node:fs');for(const p of ['dist','server.js'])fs.rmSync(p,{recursive:true,force:true})\"",

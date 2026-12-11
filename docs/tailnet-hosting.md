@@ -67,8 +67,10 @@ Copy the printed `https://<random>.trycloudflare.com` into Pages `API_ORIGIN`. U
 Cloudflare Pages → project → **Settings → Environment variables**:
 
 ```
-API_ORIGIN=https://<machine>.<tailnet>.ts.net:8443
+API_ORIGIN=https://<machine>.<tailnet>.ts.net
 ```
+
+Funnel publishes on public **443**, so there is no port suffix. Only add `:8443` if you intentionally started the funnel with `--https=8443`.
 
 Redeploy, then verify through the proxy:
 
@@ -80,11 +82,32 @@ The response must be `200` with `fiber`, `database`, `artifactStorage`, `preimag
 
 ## 5. Keep it available during judging
 
+Run the whole stack as logon-startup entries so a closed terminal or a reboot
+does not take the demo down:
+
+```powershell
+npm run host:install      # shortcuts for API, worker, and both Fiber nodes
+npm run host:uninstall    # remove them
+```
+
+Each launcher restarts its process after a crash (5-second backoff) and writes to
+`.testnet-host.*.log` and `scripts/fiber-spike/logs/node-*.log`.
+
+Why not Scheduled Tasks: `Register-ScheduledTask` and `schtasks /create` both
+fail with **Access is denied** without an elevated shell. Startup-folder
+shortcuts need no admin rights.
+
+Then:
+
 - Power: sleep **never**, lid close **do nothing**, wired Ethernet if possible.
-- Tailscale starts with Windows; key expiry disabled on this machine.
+- Automatic sign-in (`netplwiz`) so a reboot restores everything unattended.
+- Tailscale starts with Windows; **key expiry disabled** on this machine.
 - Reconcile runs in-process (worker) **and** through the GitHub Actions cron; both are safe.
-- After a reboot: start Fiber nodes → `npm run testnet:host` → `tailscale funnel 8443 on`.
+- After a reboot, everything starts at logon. Verify with
+  `curl.exe -fsS https://<machine>.<tailnet>.ts.net/api/ready`.
 - UptimeRobot (free) can poll `https://holdly.pages.dev/api/health` every 5 minutes.
+
+`npm run testnet:host` still exists for a foreground run while debugging.
 
 ## 6. What Render is still for
 
@@ -96,7 +119,7 @@ Render remains a valid host for the UI-facing API only while Fiber is irrelevant
 |---|---|
 | Public surface | The API over Funnel; every mutation still needs creator, buyer, or operator credentials |
 | Fiber RPC | Private, loopback only |
-| Rate limiting | **Not implemented** — keep this testnet-only |
+| Rate limiting | Only the hosted payment route (`HOSTED_PAY_RATE_LIMIT_PER_MINUTE`); login and reads are unlimited — keep this testnet-only |
 | CSRF middleware | **Not implemented**; cookies are `SameSite=Lax`, mutations require JSON bodies |
 | Operator token | Typed into `/admin`, kept in the tab, never stored |
 
