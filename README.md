@@ -220,6 +220,10 @@ The API never receives plaintext: it stores ciphertext, manifest, hashes and an 
 | [fiber.md](docs/fiber.md) | Fiber behaviour and live evidence |
 | [testnet-runbook.md](docs/testnet-runbook.md) | Live CKB walkthrough |
 | [reviewer-guide.md](docs/reviewer-guide.md) | Code tour for judges |
+| [deployment.md](docs/deployment.md) | Deployment shape and checklist |
+| [google-cloud.md](docs/google-cloud.md) | Always Free `e2-micro` host (runs Fiber too) |
+| [digitalocean.md](docs/digitalocean.md) | Droplet host with the `deploy/` bundle |
+| [cloudflare-pages.md](docs/cloudflare-pages.md) | UI hosting with a same-origin proxy |
 
 ## Team and links
 

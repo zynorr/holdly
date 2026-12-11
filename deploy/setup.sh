@@ -19,7 +19,28 @@ fi
 
 echo "==> Installing packages"
 apt-get update
-apt-get install -y curl git ufw caddy ca-certificates
+apt-get install -y curl git ufw ca-certificates debian-keyring debian-archive-keyring apt-transport-https gnupg
+
+# Caddy is not in every Ubuntu image's default sources; add the official repo if
+# the package is missing.
+if ! apt-cache show caddy >/dev/null 2>&1; then
+  echo "==> Adding the Caddy apt repository"
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' > /tmp/caddy.gpg.key
+  gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg /tmp/caddy.gpg.key
+  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+  apt-get update
+fi
+apt-get install -y caddy
+
+# Small hosts (1 GB free tiers) need swap to survive npm ci and the Fiber nodes.
+if ! swapon --show | grep -q '/swapfile'; then
+  echo "==> Adding 2 GB swap"
+  fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
 
 if ! command -v node >/dev/null 2>&1 || [[ "$(node -v | cut -c2- | cut -d. -f1)" -lt "$NODE_MAJOR" ]]; then
   echo "==> Installing Node.js ${NODE_MAJOR}"

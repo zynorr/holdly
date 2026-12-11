@@ -1,0 +1,6 @@
+# Shell scripts, service units, and server config run on Linux: keep LF endings
+# so heredocs and line continuations survive a Windows checkout.
+deploy/** text eol=lf
+*.sh            text eol=lf
+*.service       text eol=lf
+*.ps1           text eol=crlf

@@ -32,7 +32,9 @@ Start with the root [`README.md`](../README.md) — it is the short version. The
 | 14 | [`cloudflare-pages.md`](cloudflare-pages.md) | UI hosting with a same-origin API proxy |
 | 15 | [`render.md`](render.md) | API hosting alternative and free reconcile cron |
 | 16 | [`tailnet-hosting.md`](tailnet-hosting.md) | Run the API beside Fiber with Tailscale Funnel |
-| 17 | [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) | Evaluation of hosted-LSP wallet SDKs (not integrated) |
+| 17 | [`digitalocean.md`](digitalocean.md) | Droplet deployment with the `deploy/` bundle |
+| 18 | [`google-cloud.md`](google-cloud.md) | Always Free `e2-micro` deployment, including Fiber on the same VM |
+| 19 | [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) | Evaluation of hosted-LSP wallet SDKs (not integrated) |
 
 ## Status vocabulary used in these docs
 
