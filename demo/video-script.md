@@ -62,6 +62,10 @@ We built Holdly so freelancers and clients can move first safely. This is Holdly
 - Regenerate: `node scripts/demo-video/capture-live.mjs`, `capture-intro.mjs`, `demo/record-terminal.ps1`, then `node scripts/demo-video/build-matched.mjs` (requires Edge and ffmpeg under `tools/ffmpeg`).
 - All money shown is CKB testnet; no real funds.
 
+## Payment confirmation on screen
+
+The pay scene ends on the buyer's checkout showing `invoice RECEIVED` and "Payment received and held." It is held there for roughly ten seconds because the clip is padded to its narration, so it is readable rather than a blink.
+
 ## What is assisted in this video
 
 - The buyer payment and the bond payment are sent from the operator's **shared demo wallet**, because a reviewer does not bring a Fiber wallet. The payments themselves are real CKB testnet payments; the checkout states this on screen.

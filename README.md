@@ -66,9 +66,9 @@ The rules live in `src/server/deals/vaultService.ts`; the sequence diagram below
 
 Real captures from the deployed app (deal `8IERNYRSCU8T`). Prefer motion? Watch the [3-minute demo](demo/holdly-demo.mp4), recorded live in the product with a voiceover:
 
-[Landing](docs/assets/screenshots/landing.png) · [Sign-up](docs/assets/screenshots/signup.png) · [Checkout open](docs/assets/screenshots/checkout-open.png) · [Checkout paying](docs/assets/screenshots/checkout-paying.png) · [Bond funded](docs/assets/screenshots/bond-funded.png) · [Delivered](docs/assets/screenshots/delivered.png) · [Released](docs/assets/screenshots/released.png) · [Verified download](docs/assets/screenshots/download-verified.png) · [Live receipt](docs/assets/screenshots/live-receipt.png)
+[Landing](docs/assets/screenshots/landing.png) · [Sign-up](docs/assets/screenshots/signup.png) · [Checkout open](docs/assets/screenshots/checkout-open.png) · [Checkout paying](docs/assets/screenshots/checkout-paying.png) · [Invoice received](docs/assets/screenshots/checkout-paid.png) · [Bond funded](docs/assets/screenshots/bond-funded.png) · [Delivered](docs/assets/screenshots/delivered.png) · [Released](docs/assets/screenshots/released.png) · [Verified download](docs/assets/screenshots/download-verified.png) · [Live receipt](docs/assets/screenshots/live-receipt.png)
 
-All nine are frames from the recorded run of deal `YE7TEUDTULDL`, not mockups.
+All ten are frames from the recorded run of deal `YE7TEUDTULDL`, not mockups.
 The step-by-step walkthrough, including which steps are assisted, is in
 [docs/demo-journey.md](docs/demo-journey.md).
 
