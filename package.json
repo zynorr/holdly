@@ -15,14 +15,10 @@
     "worker:reconcile": "tsx src/server/workers/reconcileWorkerMain.ts",
     "check:environment": "node scripts/check-environment.mjs",
     "check:testnet": "tsx scripts/check-testnet.ts",
-    "render:env": "node scripts/prepare-render-env.mjs",
-    "render:check": "node scripts/check-render-env.mjs",
     "creator:password": "tsx scripts/set-creator-password.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "demo:prepare": "tsx scripts/prepare-ckb-demo.ts",
-    "demo:live": "node scripts/run-live-demo.mjs",
     "testnet:pay": "tsx scripts/testnet-pay-invoice.ts",
     "testnet:public-node": "tsx scripts/fiber-public-node.ts",
     "testnet:setup": "node scripts/fiber-spike/setup-nodes.mjs",
@@ -36,7 +32,8 @@
     "clean": "node -e \"const fs=require('node:fs');for(const p of ['dist','server.js'])fs.rmSync(p,{recursive:true,force:true})\"",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "evidence": "node scripts/evidence.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

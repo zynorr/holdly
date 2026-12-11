@@ -20,5 +20,5 @@ runcmd:
 
     1. Copy .env.render to /opt/holdly/.env (chmod 600, owner holdly).
     2. Run: cd /opt/holdly && HOLDLY_DOMAIN=<hostname> sudo -E bash deploy/setup.sh
-    3. See docs/digitalocean.md for Fiber and Pages steps.
+    3. See docs/tailnet-hosting.md and docs/cloudflare-pages.md for Fiber and Pages steps.
     EOF

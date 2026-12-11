@@ -6,9 +6,9 @@
 
 Escrow without a smart contract: two Fiber hold invoices, a committed delivery key, and a buyer who verifies the file before keeping it.
 
-[Live demo](https://holdly.pages.dev) · [Demo video](demo/holdly-demo.mp4) · [Docs](docs/README.md) · [Demo guide](docs/demo-guide.md) · [Reviewer guide](docs/reviewer-guide.md)
+[Live demo](https://holdly.pages.dev) · [Demo video](demo/holdly-demo.mp4) · [Verify the evidence](#evidence-you-can-check)
 
-![Tests](https://img.shields.io/badge/tests-267%20passing-146C43)
+![Tests](https://img.shields.io/badge/tests-287%20passing-146C43)
 ![Network](https://img.shields.io/badge/network-CKB%20testnet-B33F16)
 ![License](https://img.shields.io/badge/license-MIT-14100E)
 
@@ -138,50 +138,127 @@ The API owns the state machine, validation, and authorization. PostgreSQL is the
 | Deploy | Cloudflare Pages + Pages Function; Tailscale Funnel or Render for the API |
 | Tests | Vitest, GitHub Actions |
 
-## Quickstart
+## Run it
+
+### 1. UI only — 2 minutes, no database
 
 ```bash
-git clone https://github.com/zynorr/holdly && cd holdly && npm ci
-npm run dev -- --port 3003        # fixture UI, no database needed
+git clone https://github.com/zynorr/holdly && cd holdly
+npm ci
+npm run dev            # http://localhost:3000
 ```
 
-Full lifecycle with **no Fiber node and no chain** (recommended for reviewers):
+Landing page, demo gallery, and every fixture state work offline.
+
+### 2. Full lifecycle, no Fiber node and no chain — 10 minutes
+
+Recommended for reviewers. Only the Fiber gateway is simulated; the vault
+service, database, preimage encryption, artifact storage, worker, and browser
+crypto are the real implementations.
 
 ```bash
-cp .env.simulated.example .env    # set DATABASE_URL, PREIMAGE_ENCRYPTION_KEY, VAULT_OPERATOR_TOKEN
+cp .env.simulated.example .env      # then fill three values (below)
 npm run db:migrate
-npm run dev:server                 # API on :3002
-npm run dev                        # UI on :3000
+npm run dev:server                  # API on :3002
+npm run dev                         # UI on :3000 (second terminal)
 ```
 
-`FIBER_MODE=simulated` swaps only the Fiber gateway; the vault service, database,
-preimage encryption, artifact storage, and browser crypto are the real code.
-See [run-locally.md](docs/run-locally.md) for the 8-step walkthrough.
-
-With a real API and database (live Fiber nodes required):
+Fill in `.env`:
 
 ```bash
-cp .env.example .env               # set DATABASE_URL, PREIMAGE_ENCRYPTION_KEY, VAULT_OPERATOR_TOKEN
-npm run db:migrate
-npm run dev:server                 # API on :3002
-npm run worker:reconcile           # second terminal
+node -e "console.log('PREIMAGE_ENCRYPTION_KEY=' + require('crypto').randomBytes(32).toString('hex'))"
+node -e "console.log('VAULT_OPERATOR_TOKEN=' + require('crypto').randomBytes(32).toString('hex'))"
+# DATABASE_URL: any PostgreSQL. Neon's free tier needs no card.
 ```
 
-Live Fiber path (API must reach the nodes):
+Then: sign up → create a deal → **Prepare payment hold** (save the key shown once)
+→ open the buyer link → **Pay (simulated settlement)** → create and pay the bond
+→ upload a file with the key → approve as buyer → download and verify.
+
+`GET /api/health` returns `fiberMode: "simulated"` and the checkout labels the
+button accordingly, so a simulated run cannot be mistaken for a live one.
+
+### 3. Real CKB testnet — 45–90 minutes
 
 ```bash
-npm run testnet:host               # API on :8443 + worker, loads .env.render
-tailscale funnel --bg --yes 8443
+npm run testnet:setup               # downloads Fiber v0.10.1 + ckb-cli for your OS
+npm run testnet:node -- merchant    # terminal 1
+npm run testnet:node -- buyer       # terminal 2
 ```
 
-Set `HOSTED_PAY_ENABLED=true` to let reviewers pay and fund the bond with one click from the shared testnet wallet.
+Fund both addresses from https://faucet.nervos.org, open a buyer→merchant
+channel, then set `FIBER_RPC_URL` / `FIBER_BUYER_RPC_URL` and keep `FIBER_MODE=fiber`.
+
+### Checks
 
 ```bash
 npm run lint && npm test && npm run build
-npm run check:testnet              # DB, Fiber, storage, keys, auth
+npm run check:testnet               # database, Fiber, storage, keys, auth
 ```
 
-Setup detail and troubleshooting: [`docs/development.md`](docs/development.md). Live walkthrough: [`docs/testnet-runbook.md`](docs/testnet-runbook.md).
+Setup detail: [`docs/run-locally.md`](docs/run-locally.md). Live walkthrough:
+[`docs/testnet-runbook.md`](docs/testnet-runbook.md).
+
+## Evidence you can check
+
+Nothing below is a screenshot of a claim. Each item can be re-derived.
+
+### On-chain: the Fiber channel that carried the escrow payments
+
+| Field | Value |
+|---|---|
+| Network | CKB **testnet** |
+| Channel funding transaction | `0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037` |
+| Confirmed in block | `0x0549c11a18eab29d1f05b85f12c882037e7f938dccab5896287c8f0a5a2e60d3` |
+| Explorer | https://explorer.nervos.org/transaction/0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037 |
+
+### Commitment-first key: verify with one command
+
+Deal `8CN8ZMFSHYXJ` released $1.00 of escrowed value and revealed this delivery
+key. The invoice was created **before** the creator ever submitted the file, from
+the hash only:
+
+```bash
+node -e "const c=require('crypto');const k=Buffer.from('7d28455ce4e4c47611a2e61a04487bb9fed84e1bf750e0131c50d44d96a2ffd6','hex');console.log(c.createHash('sha256').update(k).digest('hex'))"
+```
+
+```
+c145d77f7fea41d5f417a46f17469701d6a877d91352bf7a3fc0af02a4b09d67
+```
+
+That is exactly the deal's payment hash:
+
+| Field | Value |
+|---|---|
+| Deal | `8CN8ZMFSHYXJ` — RELEASED, bond returned |
+| Delivery key (published) | `0x7d28455ce4e4c47611a2e61a04487bb9fed84e1bf750e0131c50d44d96a2ffd6` |
+| `SHA-256(key)` = payment hash | `0xc145d77f7fea41d5f417a46f17469701d6a877d91352bf7a3fc0af02a4b09d67` |
+
+The server only ever stored `SHA-256(key)`. It could not have produced the file or
+the key before release, which is what makes "held until delivered" verifiable
+rather than promised.
+
+### Fiber invoice: still resolvable on the merchant node
+
+```bash
+npm run evidence
+```
+
+Queries the running merchant node for the invoices behind the published deals and
+prints their state. Expected when the operator's node is up:
+
+```
+8CN8ZMFSHYXJ  PAYMENT  0xc145d77f…9d67  Paid      sha256(delivery key) matches
+```
+
+The same command prints a clear message when the node is not reachable — the
+hashes are real either way; only live lookup needs the node.
+
+### Recorded live run
+
+`docs/testnet-runbook.md` lists the states a deal passed through on testnet
+(`AWAITING_PAYMENT → AWAITING_BOND → FUNDS_LOCKED → DELIVERED → RELEASED`) with
+the timestamps recorded by the worker.
 
 ## Repository layout
 
@@ -194,11 +271,12 @@ src/
     auth/               scrypt, hashed sessions, cookies, buyer capability
     deals/              vault service, state machine, reconcile, hosted payer
     delivery/           manifest + S3/filesystem stores
-    fiber/              typed RPC client, hold invoice, preimages
+    fiber/              typed RPC client, hold invoice, preimages, simulated gateway
 prisma/                 schema, migrations, seed
 functions/api/          Pages proxy to the API
-docs/                   overview, architecture, demo, development, security, API, runbooks
-scripts/                testnet host, payments, readiness, operator utilities
+deploy/                 Linux host bundle (Caddy, systemd, cloud-init)
+docs/                   architecture, API, security, Fiber, vault, runbooks
+scripts/                node setup, evidence, host launchers, operator utilities
 ```
 
 
@@ -222,28 +300,24 @@ The API never receives plaintext: it stores ciphertext, manifest, hashes and an 
 
 ## Docs
 
-| Document | Why |
+| Document | Why read it |
 |---|---|
-| [overview.md](docs/overview.md) | Users, scope, workflows |
-| [architecture.md](docs/architecture.md) | Components, data model, state machine |
-| [demo-guide.md](docs/demo-guide.md) | Five-minute walkthrough |
-| [development.md](docs/development.md) | Setup, scripts, troubleshooting |
-| [security.md](docs/security.md) | Auth, secrets, data handling, gaps |
-| [api.md](docs/api.md) | Endpoints, errors, idempotency |
-| [vault.md](docs/vault.md) | Dual holds and delivery-key deep dive |
-| [fiber.md](docs/fiber.md) | Fiber behaviour and live evidence |
-| [testnet-runbook.md](docs/testnet-runbook.md) | Live CKB walkthrough |
-| [reviewer-guide.md](docs/reviewer-guide.md) | Code tour for judges |
-| [deployment.md](docs/deployment.md) | Deployment shape and checklist |
-| [google-cloud.md](docs/google-cloud.md) | Always Free `e2-micro` host (runs Fiber too) |
-| [digitalocean.md](docs/digitalocean.md) | Droplet host with the `deploy/` bundle |
-| [cloudflare-pages.md](docs/cloudflare-pages.md) | UI hosting with a same-origin proxy |
+| [architecture.md](docs/architecture.md) | Components, data model, state machine, trust boundaries |
+| [api.md](docs/api.md) | Endpoints, auth model, idempotency, rate limits, errors |
+| [security.md](docs/security.md) | Authentication, secrets, data handling, known gaps |
+| [vault.md](docs/vault.md) | Dual holds and the commitment-first key, in depth |
+| [fiber.md](docs/fiber.md) | Fiber behaviour, public nodes, release builds, RUSD findings |
+| [run-locally.md](docs/run-locally.md) | The three run modes in detail |
+| [testnet-runbook.md](docs/testnet-runbook.md) | Live CKB walkthrough and recorded states |
+| [reviewer-guide.md](docs/reviewer-guide.md) | Code tour and the questions a judge is likely to ask |
+| [cloudflare-pages.md](docs/cloudflare-pages.md) | UI hosting with a same-origin API proxy |
+| [tailnet-hosting.md](docs/tailnet-hosting.md) | Running the API beside Fiber on the operator host |
 
 ## Team and links
 
-Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [holdly-demo.mp4](demo/holdly-demo.mp4) (3 minutes, screen recording + voiceover).
+Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [holdly-demo.mp4](demo/holdly-demo.mp4) (3 minutes, live screen recording).
 
-[Live demo](https://holdly.pages.dev) · [Repository](https://github.com/zynorr/holdly) · [Docs index](docs/README.md)
+[Live demo](https://holdly.pages.dev) · [Repository](https://github.com/zynorr/holdly) · [Evidence](#evidence-you-can-check)
 
 ## Closing
 

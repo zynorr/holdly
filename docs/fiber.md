@@ -144,7 +144,7 @@ Raw JSON-RPC equivalents:
 `0xb9e459300` is 499 CKB in shannons. Expect `ChannelReady`, **400 CKB** local/spendable, and roughly **151 CKB** inbound from the public node. Fiber warns that `send_payment` immediately after `ChannelReady` may fail to build a route; wait briefly and retry.
 ### Hosted-LSP wallet option (post-hackathon)
 
-[`@peersyst/fiber-lsp-sdk`](https://github.com/Peersyst/fiber-lsp-sdk) is a client-side signer for LSP-hosted Fiber channels. It could replace tester-run nodes and the shared demo wallet, but it is alpha, tracks Fiber `v0.11.0-rc2`, and requires an LSP operator. [`fiber-lsp-sdk`](https://github.com/joii2020/fiber-lsp-sdk-ts) is an alternative browser SDK with a local LSP devnet, but it does **not** expose hold invoices, so it cannot drive Holdly’s escrow flow. See [`fiber-lsp-sdk.md`](fiber-lsp-sdk.md) for the comparison and recommended path.
+[`@peersyst/fiber-lsp-sdk`](https://github.com/Peersyst/fiber-lsp-sdk) is a client-side signer for LSP-hosted Fiber channels. It could replace tester-run nodes and the shared demo wallet, but it is alpha, tracks Fiber `v0.11.0-rc2`, and requires an LSP operator. [`fiber-lsp-sdk`](https://github.com/joii2020/fiber-lsp-sdk-ts) is an alternative browser SDK with a local LSP devnet, but it does **not** expose hold invoices, so it cannot drive Holdly's escrow flow. Neither is integrated; the project stays on the proven `v0.10.1` path.
 
 ### Version compatibility
 
@@ -458,11 +458,7 @@ Blocked: the buyer node still has **0 RUSD**. The 2026-11-05 faucet claim succee
 
 The workaround is a tccBTC-collateral mint on Stable++ or a direct transfer from the Stable++ maintainers.
 
-As of 2026-12-03, `check-rusd.ps1` reports **0 RUSD** at both node addresses. Run it after the transfer:
-
-```powershell
-.\check-rusd.ps1
-```
+As of 2026-12-03 the buyer node held **0 RUSD**, so the RUSD path was never exercised. That script (`check-rusd.ps1`) was removed in the cleanup; the CKB indexer call it made is recorded below.
 
 The script queries the CKB indexer with `get_cells(search_key, order, limit, after)` — `order`, `limit`, and `after` are top-level parameters, **not** a nested pagination object. Cell data is a 16-byte little-endian u128 amount.
 
