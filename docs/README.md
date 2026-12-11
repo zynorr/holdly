@@ -26,8 +26,9 @@ Start with the root [`README.md`](../README.md) — it is the short version. The
 | # | Document | Why |
 |---|---|---|
 | 10 | [`development.md`](development.md) | Setup, services, scripts, troubleshooting |
-| 11 | [`getting-started.md`](getting-started.md) | Short quickstart for the three run modes |
-| 12 | [`testnet-runbook.md`](testnet-runbook.md) | Live CKB walkthrough and recorded runs |
+| 11 | [`run-locally.md`](run-locally.md) | Three local modes, including the no-Fiber simulated run |
+| 12 | [`getting-started.md`](getting-started.md) | Short quickstart for the three run modes |
+| 13 | [`testnet-runbook.md`](testnet-runbook.md) | Live CKB walkthrough and recorded runs |
 | 13 | [`deployment.md`](deployment.md) | Deployment shape, environment, security checklist |
 | 14 | [`cloudflare-pages.md`](cloudflare-pages.md) | UI hosting with a same-origin API proxy |
 | 15 | [`render.md`](render.md) | API hosting alternative and free reconcile cron |

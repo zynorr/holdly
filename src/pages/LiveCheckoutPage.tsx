@@ -9,9 +9,11 @@ import { calculateDealFees, formatUsdFromCents } from '../features/deals/money';
 import {
   captureBuyerTokenFromHash,
   getPublicDeal,
+  getServerFiberMode,
   getVault,
   payHostedInvoice,
   type ApiDeal,
+  type ServerFiberMode,
   type VaultProjection,
 } from '../lib/api';
 
@@ -32,6 +34,17 @@ export function LiveCheckoutPage({ token }: { token: string }) {
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const [fiberMode, setFiberMode] = useState<ServerFiberMode>('unknown');
+
+  useEffect(() => {
+    let cancelled = false;
+    void getServerFiberMode().then((mode) => {
+      if (!cancelled) setFiberMode(mode);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     captureBuyerTokenFromHash(token);
@@ -221,7 +234,11 @@ export function LiveCheckoutPage({ token }: { token: string }) {
                   disabled={paying}
                   className={buttonClasses('primary', 'md')}
                 >
-                  {paying ? 'Paying from testnet wallet…' : 'Pay from shared testnet wallet'}
+                  {paying
+                    ? 'Paying…'
+                    : fiberMode === 'simulated'
+                      ? 'Pay (simulated settlement)'
+                      : 'Pay from shared testnet wallet'}
                 </button>
               ) : null}
               <Link to={`/d/${token}/status`} className={buttonClasses('outline', 'md')}>
@@ -232,8 +249,9 @@ export function LiveCheckoutPage({ token }: { token: string }) {
 
             {invoice.state === 'OPEN' ? (
               <p className="text-xs text-[#574E47]">
-                The shared wallet pays from the demo Fiber buyer node. It holds testnet CKB only —
-                no card, no real money, and the payment stays in escrow until you approve.
+                {fiberMode === 'simulated'
+                  ? 'Simulated settlement: this server replaced the Fiber node, so no funds move and no chain is involved. Every other step — holds, delivery, approval, decrypt, receipt — is the production code path.'
+                  : 'The shared wallet pays from the demo Fiber buyer node. It holds testnet CKB only — no card, no real money, and the payment stays in escrow until you approve.'}
               </p>
             ) : null}
 

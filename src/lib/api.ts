@@ -101,6 +101,32 @@ export function hasCreatorApiToken(): boolean {
   return Boolean(envValue('VITE_CREATOR_API_TOKEN'));
 }
 
+export type ServerFiberMode = 'fiber' | 'simulated' | 'unknown';
+
+let serverFiberMode: Promise<ServerFiberMode> | null = null;
+
+/**
+ * Reports whether this API is settling on a real Fiber node or with the
+ * in-process simulated gateway, so the UI never implies live settlement when
+ * there is none. Cached for the page lifetime.
+ */
+export function getServerFiberMode(): Promise<ServerFiberMode> {
+  if (!serverFiberMode) {
+    serverFiberMode = fetch(`${getApiBaseUrl()}/api/health`, { credentials: 'same-origin' })
+      .then(async (response) => {
+        if (!response.ok) return 'unknown' as const;
+        const body = (await response.json()) as { fiberMode?: string };
+        return body.fiberMode === 'simulated'
+          ? ('simulated' as const)
+          : body.fiberMode === 'fiber'
+            ? ('fiber' as const)
+            : ('unknown' as const);
+      })
+      .catch(() => 'unknown' as const);
+  }
+  return serverFiberMode;
+}
+
 const BUYER_TOKEN_STORAGE_PREFIX = 'holdly:buyer-token:';
 
 /** The capability arrives in the URL fragment, which is never sent to the server. */

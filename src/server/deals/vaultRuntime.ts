@@ -1,4 +1,5 @@
 import { defaultFiberGateway, preimageEncryptionConfigFromEnv } from '../fiber/holdInvoice';
+import { createSimulatedFiberGateway } from '../fiber/simulatedGateway';
 import { parseFiberScript } from '../fiber/client';
 import { env } from '../env';
 import { prismaVaultRepository } from './prismaVaultRepository';
@@ -8,11 +9,17 @@ import { createFileDeliveryArtifactStore, createS3DeliveryArtifactStore } from '
 /**
  * Builds the production-shaped vault service. The preimage key is read lazily
  * here so tests and read-only routes can import the modules without a key.
+ *
+ * `FIBER_MODE=simulated` swaps only the Fiber gateway. Everything else — the
+ * database, preimage encryption, artifact storage, and the state machine — is
+ * the production implementation.
  */
 export function createRuntimeVaultService(): VaultService {
   const rusdTypeScript = env.FIBER_RUSD_TYPE_SCRIPT
     ? parseFiberScript(JSON.parse(env.FIBER_RUSD_TYPE_SCRIPT))
     : undefined;
+
+  const gateway = env.FIBER_MODE === 'simulated' ? createSimulatedFiberGateway() : defaultFiberGateway;
 
   const artifactStore = env.DELIVERY_STORAGE_DRIVER === 's3'
     ? createS3DeliveryArtifactStore({
@@ -27,7 +34,7 @@ export function createRuntimeVaultService(): VaultService {
 
   return createVaultService({
     repo: prismaVaultRepository,
-    gateway: defaultFiberGateway,
+    gateway,
     // Read lazily: only the encrypt/settle paths need the key.
     get encryption() {
       return preimageEncryptionConfigFromEnv();

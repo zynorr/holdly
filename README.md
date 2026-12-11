@@ -145,7 +145,20 @@ git clone https://github.com/zynorr/holdly && cd holdly && npm ci
 npm run dev -- --port 3003        # fixture UI, no database needed
 ```
 
-With an API and database:
+Full lifecycle with **no Fiber node and no chain** (recommended for reviewers):
+
+```bash
+cp .env.simulated.example .env    # set DATABASE_URL, PREIMAGE_ENCRYPTION_KEY, VAULT_OPERATOR_TOKEN
+npm run db:migrate
+npm run dev:server                 # API on :3002
+npm run dev                        # UI on :3000
+```
+
+`FIBER_MODE=simulated` swaps only the Fiber gateway; the vault service, database,
+preimage encryption, artifact storage, and browser crypto are the real code.
+See [run-locally.md](docs/run-locally.md) for the 8-step walkthrough.
+
+With a real API and database (live Fiber nodes required):
 
 ```bash
 cp .env.example .env               # set DATABASE_URL, PREIMAGE_ENCRYPTION_KEY, VAULT_OPERATOR_TOKEN

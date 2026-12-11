@@ -104,16 +104,19 @@ export function createApp(dependencies: CreateAppDependencies = {}) {
 
   app.get('/api/health', async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const [dbOk, fiber] = await Promise.all([checkDbConnection(), checkFiberHealth()]);
-      const status = dbOk && fiber.status === 'ok' ? 'ok' : 'degraded';
+      const dbOk = await checkDbConnection();
+      const fiber = env.FIBER_MODE === 'simulated' ? { status: 'ok' as const } : await checkFiberHealth();
+      const fiberStatus = env.FIBER_MODE === 'simulated' ? 'simulated' : fiber.status;
+      const status = dbOk && (fiberStatus === 'ok' || fiberStatus === 'simulated') ? 'ok' : 'degraded';
 
       res.json({
         status,
         service: 'holdly-api',
+        fiberMode: env.FIBER_MODE,
         checks: {
           app: true,
           db: dbOk,
-          fiber: fiber.status,
+          fiber: fiberStatus,
         },
       });
     } catch (error) {

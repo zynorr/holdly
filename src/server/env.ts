@@ -43,6 +43,12 @@ const envSchema = z.object({
   // by the API. The server must not require frontend-only configuration.
   DATABASE_URL: optionalString,
   FIBER_RPC_URL: z.string().url().default('http://127.0.0.1:8237'),
+  /**
+   * `fiber` talks to a real Fiber node. `simulated` swaps in an in-process
+   * gateway so a reviewer can run the full lifecycle with no node, no faucet,
+   * and no channel. It never moves value, and `/api/health` reports the mode.
+   */
+  FIBER_MODE: z.enum(['fiber', 'simulated']).default('fiber'),
   // The demo payer node. Only used by the hosted pay action; the merchant node
   // above still issues and settles invoices.
   FIBER_BUYER_RPC_URL: z.string().url().default('http://127.0.0.1:8227'),

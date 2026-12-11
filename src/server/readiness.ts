@@ -145,6 +145,13 @@ export const defaultReadinessDeps: ReadinessDeps = {
     return databaseCheck(reachable, migrated);
   },
   async checkFiber() {
+    if (env.FIBER_MODE === 'simulated') {
+      return {
+        id: 'fiber',
+        status: 'pass',
+        detail: 'Simulated settlement (FIBER_MODE=simulated) — no node, no chain',
+      };
+    }
     const fiber = await checkFiberHealth();
     return fiber.status === 'ok'
       ? { id: 'fiber', status: 'pass', detail: 'Fiber node_info succeeded' }
