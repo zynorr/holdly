@@ -55,7 +55,7 @@ The general vault projection never includes preimages.
 |---|---|---|---|---|
 | POST | `/api/deals/:publicId/vault/payment-hold` | owning creator | `{ deliveryKeyCommitment: "0x…64" }` | Commitment-first Fiber hold; moves deal to `AWAITING_PAYMENT` |
 | POST | `/api/deals/:publicId/vault/bond-hold` | owning creator | — | Requires payment `RECEIVED`; issues the separate bond invoice |
-| POST | `/api/deals/:publicId/vault/pay` | buyer capability (`PAYMENT`) or owning creator (`BOND`) | `{ role, confirm: true }` | Pays an OPEN invoice from the shared testnet payer node; capped by `HOSTED_PAY_MAX_USD_CENTS`; disabled unless `HOSTED_PAY_ENABLED=true` |
+| POST | `/api/deals/:publicId/vault/pay` | buyer capability (`PAYMENT`) or owning creator (`BOND`) | `{ role, confirm: true }` | Pays an OPEN invoice from the shared testnet payer node; capped by `HOSTED_PAY_MAX_USD_CENTS` (default 100000 = $1000); 5 attempts/minute/deal/IP; optional `HOSTED_PAY_ALLOWED_DEAL_IDS` allowlist; disabled unless `HOSTED_PAY_ENABLED=true` |
 | POST | `/api/deals/:publicId/vault/delivery` | owning creator | `{ deliveryKey, manifest, ciphertextBase64?, note? }` | Requires `FUNDS_LOCKED`; one delivery; ciphertext required when storage is configured; 10 MiB cap |
 
 ## Buyer actions

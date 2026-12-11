@@ -195,7 +195,7 @@ scripts/                testnet host, payments, readiness, operator utilities
 |---|---|
 | Accounts, capability links, dual holds, delivery, approve/refund/seize, disputes | Working; covered by tests and live runs |
 | Dispute evidence references and the operator queue | Working; text/links only, no file uploads |
-| Hosted payment and bond funding | Working; shared testnet wallet, capped by `HOSTED_PAY_MAX_USD_CENTS` |
+| Hosted payment and bond funding | Working; shared testnet wallet, capped by `HOSTED_PAY_MAX_USD_CENTS`, 5 attempts/min/deal/IP, optional deal allowlist |
 | Browser encryption → R2 → verified download | Working in the deployed run |
 | Live receipts | Working for creators and buyers; print to PDF via browser |
 | 48h auto-release | Working; observed live by backdating a delivered deal past the window |
