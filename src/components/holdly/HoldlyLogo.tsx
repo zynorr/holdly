@@ -83,23 +83,23 @@ export function HoldlyLogo({ className, dark = false, size = 'md' }: HoldlyLogoP
  */
 export function HoldlyFooterMonument() {
   return (
-    <div className="w-full overflow-hidden pt-4 select-none pointer-events-none" aria-hidden="true">
+    <div className="w-full overflow-hidden pt-6 select-none pointer-events-none" aria-hidden="true">
       <svg
-        viewBox="0 0 1200 220"
+        viewBox="0 0 1200 310"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-auto block translate-y-3"
+        className="w-full h-auto block"
       >
         <text
           x="50%"
-          y="206"
+          y="236"
           textAnchor="middle"
           fill="#14100E"
           style={{
             fontFamily: '"Outfit", sans-serif',
             fontWeight: 800,
             fontStyle: 'italic',
-            fontSize: '258px',
+            fontSize: '232px',
             letterSpacing: '-0.055em',
           }}
         >

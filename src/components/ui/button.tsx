@@ -15,26 +15,26 @@ export function buttonClasses(
   className?: string,
 ): string {
   const base =
-    'group inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap shrink-0 rounded-full transition-[transform,background-color,border-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]';
+    'group inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap shrink-0 rounded-xl transition-[transform,background-color,border-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B33F16]';
 
   const variants: Record<ButtonVariant, string> = {
     primary:
-      'bg-[#FFC83D] text-[#14100E] border-2 border-[#14100E] shadow-[0_3px_0_#14100E] hover:bg-[#F2B718] hover:-translate-y-0.5 hover:shadow-[0_4px_0_#14100E] active:translate-y-[2px] active:shadow-[0_1px_0_#14100E]',
+      'bg-[#FFC83D] text-[#14100E] shadow-[0_1px_2px_rgba(20,16,14,0.12)] hover:bg-[#F2B718] hover:-translate-y-px hover:shadow-[0_8px_18px_-8px_rgba(20,16,14,0.4)] active:translate-y-0 active:shadow-[0_1px_2px_rgba(20,16,14,0.12)]',
     dark:
-      'bg-[#1C1714] text-white border-2 border-[#14100E] shadow-[0_3px_0_#0D0A08] hover:bg-[#2C241E] hover:-translate-y-0.5 hover:shadow-[0_4px_0_#0D0A08] active:translate-y-[2px] active:shadow-[0_1px_0_#0D0A08]',
+      'bg-[#14100E] text-white shadow-[0_1px_2px_rgba(20,16,14,0.18)] hover:bg-[#241D19] hover:-translate-y-px hover:shadow-[0_10px_22px_-10px_rgba(20,16,14,0.5)] active:translate-y-0',
     secondary:
-      'bg-[#B33F16] text-white border-2 border-[#14100E] shadow-[0_3px_0_#14100E] hover:bg-[#923210] hover:-translate-y-0.5 hover:shadow-[0_4px_0_#14100E] active:translate-y-[2px] active:shadow-[0_1px_0_#14100E]',
+      'bg-[#B33F16] text-white shadow-[0_1px_2px_rgba(20,16,14,0.16)] hover:bg-[#9A3513] hover:-translate-y-px hover:shadow-[0_8px_18px_-8px_rgba(90,29,8,0.5)] active:translate-y-0',
     outline:
-      'bg-white text-[#14100E] border-2 border-[#14100E]/25 hover:border-[#14100E] hover:bg-[#F8F7F4] active:translate-y-[1px]',
+      'bg-white text-[#14100E] border border-[#D8D2C8] hover:border-[#B9B0A3] hover:bg-[#FBF9F5] active:translate-y-px',
     ghost:
-      'bg-transparent text-[#574E47] hover:bg-[#EFECE6] hover:text-[#14100E] border-2 border-transparent active:scale-[0.98]',
+      'bg-transparent text-[#574E47] hover:bg-[#14100E]/5 hover:text-[#14100E] border border-transparent active:scale-[0.99]',
     danger:
-      'bg-[#DC2626] text-white border-2 border-[#14100E] shadow-[0_3px_0_#14100E] hover:bg-[#B91C1C] hover:-translate-y-0.5 active:translate-y-[2px] active:shadow-[0_1px_0_#14100E]',
+      'bg-[#DC2626] text-white shadow-[0_1px_2px_rgba(20,16,14,0.16)] hover:bg-[#B91C1C] hover:-translate-y-px active:translate-y-0',
   };
 
   const sizes: Record<ButtonSize, string> = {
-    sm: 'h-10 sm:h-9 px-4 text-[13px]',
-    md: 'h-11 sm:h-10 px-5 text-sm',
+    sm: 'h-9 px-3.5 text-[13px]',
+    md: 'h-10 px-4 text-sm',
     lg: 'h-12 px-6 text-[15px]',
   };
 

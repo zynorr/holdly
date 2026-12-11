@@ -58,11 +58,11 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F7F4] text-[#14100E]">
-      <div className="no-print">
+      <div className="no-print sticky top-0 z-40">
         <TestnetBanner />
 
-        <header className="w-full bg-[#F8F7F4]/95 backdrop-blur-xs border-b border-[#DDD7CE]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-8">
+        <header className="w-full bg-[#F8F7F4]/80 backdrop-blur-xl border-b border-[#E4DED4]">
+          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-8">
             <Link
               to="/"
               aria-label="Holdly home"
@@ -73,7 +73,7 @@ export function AppShell({ children }: AppShellProps) {
 
             <nav
               aria-label="Primary navigation"
-              className="hidden md:flex items-center gap-6 rounded-full bg-[#1C1714] px-6 py-2.5"
+              className="hidden md:flex md:absolute md:left-1/2 md:-translate-x-1/2 items-center gap-1 rounded-full bg-[#14100E] px-1.5 py-1.5"
             >
               {NAV_LINKS.map((item) => {
                 const isActive =
@@ -86,8 +86,10 @@ export function AppShell({ children }: AppShellProps) {
                     key={item.to}
                     to={item.to}
                     className={cn(
-                      'text-xs font-medium tracking-[0.02em] whitespace-nowrap shrink-0 transition-colors hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FFC83D]',
-                      isActive ? 'text-[#FFC83D] font-semibold' : 'text-[#E7DFD5] hover:text-white',
+                      'text-[13px] font-medium tracking-[0.01em] whitespace-nowrap shrink-0 rounded-full px-3.5 py-1.5 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC83D]',
+                      isActive
+                        ? 'text-[#FFC83D] bg-white/10'
+                        : 'text-[#E7DFD5]/85 hover:text-white hover:bg-white/5',
                     )}
                   >
                     {item.label}
@@ -152,14 +154,14 @@ export function AppShell({ children }: AppShellProps) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
                 transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                className="md:hidden border-t border-[#DDD7CE] bg-white px-4 py-4 space-y-1.5"
+                className="md:hidden border-t border-[#E4DED4] bg-[#F8F7F4] px-4 py-4 space-y-1.5"
               >
-                {NAV_LINKS.map((item) => (
+                {NAV_LINKS.filter((item) => item.to !== '/deals/new').map((item) => (
                   <Link
                     key={item.to}
                     to={item.to}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="block py-2.5 px-3.5 rounded-xl text-sm font-medium text-[#14100E] hover:bg-[#EFECE6] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
+                    className="block py-3 px-3.5 rounded-xl text-sm font-medium text-[#14100E] hover:bg-[#EFECE6] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
                   >
                     {item.label}
                   </Link>
@@ -179,7 +181,7 @@ export function AppShell({ children }: AppShellProps) {
                         setMobileMenuOpen(false);
                         void handleSignOut();
                       }}
-                      className="rounded-xl border-[1.5px] border-[#14100E] bg-white px-3 py-2.5 text-sm font-medium text-[#14100E] transition-colors duration-150 hover:bg-[#EFECE6] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
+                      className="rounded-xl border border-[#D8D2C8] bg-white px-3 py-3 text-sm font-medium text-[#14100E] transition-colors duration-150 hover:bg-[#EFECE6] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
                     >
                       Sign out
                     </button>
@@ -188,14 +190,14 @@ export function AppShell({ children }: AppShellProps) {
                       <Link
                         to="/login"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="rounded-xl border-[1.5px] border-[#14100E] bg-white px-3 py-2.5 text-sm font-medium text-[#14100E] text-center transition-colors duration-150 hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
+                        className="rounded-xl border border-[#D8D2C8] bg-white px-3 py-3 text-sm font-medium text-[#14100E] text-center transition-colors duration-150 hover:bg-[#EFECE6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
                       >
                         Sign in
                       </Link>
                       <Link
                         to="/signup"
                         onClick={() => setMobileMenuOpen(false)}
-                        className="rounded-xl bg-[#14100E] px-3 py-2.5 text-sm font-medium text-white text-center transition-colors duration-150 hover:bg-[#2A2320] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
+                        className="rounded-xl bg-[#14100E] px-3 py-3 text-sm font-medium text-white text-center transition-colors duration-150 hover:bg-[#2A2320] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14100E]"
                       >
                         Create account
                       </Link>
@@ -220,8 +222,8 @@ export function AppShell({ children }: AppShellProps) {
       </main>
 
       {/* Gold-Framed White Footer with Monumental Bottom Wordmark */}
-      <footer className="no-print holdly-accent-pattern border-t-2 border-[#14100E] py-10 sm:py-14 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto rounded-[28px] border-2 border-[#14100E] shadow-[0_8px_0_#14100E] bg-white overflow-hidden">
+      <footer className="no-print bg-[#F1EEE8] border-t border-[#E4DED4] py-10 sm:py-14 px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto rounded-[24px] border border-[#E4DED4] shadow-[0_1px_2px_rgba(20,16,14,0.04)] bg-white overflow-hidden">
           {/* Upper Conversion Callout */}
           <div className="px-6 sm:px-10 py-14 sm:py-16 relative text-center">
             <p className="text-xs font-mono-tabular uppercase tracking-[0.12em] text-[#574E47]">
@@ -239,29 +241,10 @@ export function AppShell({ children }: AppShellProps) {
                 </span>
               </Link>
             </div>
-
-            {/* Handwritten-style curved SVG annotation */}
-            <div
-              className="hidden md:flex flex-col items-start gap-1 absolute right-14 top-1/2 -translate-y-1/2 text-left pointer-events-none select-none"
-              aria-hidden="true"
-            >
-              <span className="text-xs font-medium italic text-[#14100E] -rotate-6 max-w-[140px] leading-snug">
-                Start with a scoped deal
-              </span>
-              <svg width="46" height="36" viewBox="0 0 46 36" fill="none" className="text-[#14100E] ml-2">
-                <path
-                  d="M28 2C34 14 26 26 6 28M6 28L13 22M6 28L12 34"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
           </div>
 
           {/* Directory + Disclaimer + Giant Holdly Wordmark */}
-          <div className="bg-[#EFECE6] border-t-[1.5px] border-[#14100E] px-6 sm:px-10 pt-10">
+          <div className="bg-[#F6F3ED] border-t border-[#E4DED4] px-6 sm:px-10 pt-10">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8">
               <div className="md:col-span-5 space-y-2.5">
                 <Link

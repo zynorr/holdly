@@ -76,13 +76,17 @@ export function LandingPage() {
   return (
     <div className="w-full">
       {/* Section 1: Deep Espresso Noir Outer Frame wrapping Warm Alabaster Hero Stage + Floating Tilted Polaroids */}
-      <section className="holdly-dark-pattern py-8 sm:py-12 px-4 sm:px-6 border-b-2 border-[#14100E]">
-        <div className="max-w-7xl mx-auto rounded-[28px] border-2 border-[#14100E] shadow-[0_10px_0_#0D0A08] bg-[#FDFCFA] relative overflow-hidden px-5 sm:px-10 py-14 sm:py-20 lg:py-28">
+      <section className="holdly-dark-pattern py-6 sm:py-10 px-4 sm:px-6 border-b border-black/20">
+        <div className="max-w-7xl mx-auto rounded-[28px] border border-white/10 shadow-[0_40px_90px_-45px_rgba(0,0,0,0.65)] bg-[#FDFCFA] relative overflow-hidden px-5 sm:px-10 py-14 sm:py-20 lg:py-24">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_50%_at_50%_32%,rgba(255,200,61,0.20),transparent_70%)]"
+          />
           {/* Desktop Floating Tilted Polaroids */}
           {HERO_POLAROIDS.map((item) => (
             <div
               key={item.id}
-              className={`hidden lg:block absolute ${item.posClass} ${item.tiltClass} w-44 holdly-polaroid p-2 hover:rotate-0 hover:-translate-y-1.5 hover:scale-[1.04] hover:shadow-[6px_8px_0_#14100E] hover:z-30 z-10`}
+              className={`hidden lg:block absolute ${item.posClass} ${item.tiltClass} w-40 holdly-polaroid p-2 z-10`}
             >
               <div className="aspect-square w-full rounded-xl overflow-hidden bg-[#EFECE6] border border-[#14100E]/15">
                 {!failedImages[item.id] ? (
@@ -105,11 +109,11 @@ export function LandingPage() {
 
           {/* Centered Typographic Focal Column */}
           <div className="relative z-20 max-w-xl mx-auto text-center space-y-5">
-            <p className="text-xs font-mono-tabular uppercase tracking-[0.12em] text-[#574E47] font-semibold">
+            <p className="text-[11px] font-mono-tabular uppercase tracking-[0.16em] text-[#B33F16] font-semibold">
               Testnet creator workspace · scoped deals · encrypted delivery
             </p>
 
-            <h1 className="font-display text-4xl sm:text-6xl lg:text-[68px] font-extrabold text-[#14100E] tracking-[-0.035em] leading-[1.01] text-balance">
+            <h1 className="font-display text-[40px] sm:text-[56px] lg:text-[64px] font-bold text-[#14100E] tracking-[-0.04em] leading-[1.02] text-balance">
               Held until delivered.
             </h1>
 
