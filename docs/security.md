@@ -66,6 +66,7 @@ Authorization is enforced in the API. The client-side route guard is navigation 
 | No CSRF middleware | Cookie mutations rely on `SameSite=Lax` and JSON bodies |
 | ~~No audit-event writer~~ | Fixed: `src/server/audit.ts` writes `AuditEvent` rows for sign-in success/failure, release, refund, bond seizure, and dispute open/resolve. Writes are fire-and-forget and never fail the request |
 | No CSRF token | Cookies are `SameSite=Lax` and mutations require JSON bodies; there is no token-based CSRF defence |
+| Forwarded client IP | The API sets `trust proxy`, and the Pages function forwards `CF-Connecting-IP` as `X-Forwarded-For`, so rate limits and audit rows record the real client rather than the proxy |
 | No log redaction | 5xx logs include error detail and stack traces |
 | Operator token typed into `/admin` | Anyone with the tab can act until it is closed |
 | No independent review | The vault, worker, and crypto code have not been externally audited |
