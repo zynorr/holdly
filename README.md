@@ -60,7 +60,7 @@ The rules live in `src/server/deals/vaultService.ts`; the sequence diagram below
 | Reconcile worker: bond issue, `FUNDS_LOCKED`, refunds, alerts, 48h auto-release | `reconcileWorker.ts` |
 | Idempotency and a strict readiness contract | `idempotency.ts`, `readiness.ts` |
 
-**Not built:** notifications, rate limiting, CSRF middleware, audit-event writer, evidence file uploads, RUSD, M-Pesa, card checkout, KYC, mainnet. See [Status](#status-and-limitations).
+**Not built:** notifications, CSRF middleware, general read rate limiting beyond auth and the hosted payer, evidence file uploads, RUSD, M-Pesa, card checkout, KYC, mainnet. See [Status](#status-and-limitations).
 
 ## Screenshots
 
@@ -213,7 +213,8 @@ scripts/                testnet host, payments, readiness, operator utilities
 | Live receipts | Working for creators and buyers; print to PDF via browser |
 | 48h auto-release | Working; observed live by backdating a delivered deal past the window |
 | Dispute evidence | Reason plus free-text links; file uploads are not supported |
-| Notifications, CSRF, audit writer, general rate limiting | **Not implemented** (only the hosted payment route is rate-limited) |
+| Notifications, CSRF hardening, read rate limiting outside auth | **Not implemented** (auth, hosted pay, and sensitive mutations are covered) |
+| Audit trail | Working: logins, deal release, refunds, seizure, and dispute actions write to `AuditEvent` |
 | RUSD, M-Pesa, card checkout, KYC, mainnet | **Not implemented** |
 | Hosting | Live API depends on the operator machine staying awake |
 

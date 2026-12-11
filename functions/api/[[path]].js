@@ -27,11 +27,15 @@ export async function onRequest(context) {
 
   const headers = new Headers(context.request.headers);
   headers.delete('host');
-  headers.delete('cf-connecting-ip');
   headers.delete('cf-ipcountry');
   headers.delete('cf-ray');
-  headers.delete('x-forwarded-proto');
   headers.delete('x-real-ip');
+  // Preserve the real client IP: the API trusts forwarded headers and keys rate
+  // limits and audit rows on it. Cloudflare exposes it as CF-Connecting-IP.
+  const clientIp = context.request.headers.get('cf-connecting-ip');
+  if (clientIp) headers.set('x-forwarded-for', clientIp);
+  headers.delete('cf-connecting-ip');
+  headers.set('x-forwarded-proto', 'https');
 
   const method = context.request.method.toUpperCase();
   const init = {

@@ -1,6 +1,8 @@
 import express, { type ErrorRequestHandler } from 'express';
 import { describe, expect, it } from 'vitest';
 import { AppError } from './../errors';
+import { createAuditLogger, type AuditRecord } from '../audit';
+import { createRateLimiter } from '../rateLimit';
 import { hashPassword, verifyPassword } from './password';
 import { createAuthRouter, type AuthUserRecord } from './router';
 import { createSessionService, hashSessionToken, type SessionRepository } from './sessions';
@@ -8,7 +10,8 @@ import { createSessionService, hashSessionToken, type SessionRepository } from '
 const CREATOR_ID = '11111111-1111-4111-8111-111111111111';
 const PASSWORD = 'correct horse battery staple';
 
-async function fixture() {
+async function fixture(options: { loginLimit?: number } = {}) {
+  const auditRecords: AuditRecord[] = [];
   const passwordHash = await hashPassword(PASSWORD);
   const rows = new Map<string, { userId: string; tokenHash: string; expiresAt: Date; revokedAt: Date | null }>();
   const repo: SessionRepository = {
@@ -56,6 +59,16 @@ async function fixture() {
         return created;
       },
       sessions: createSessionService({ repo }),
+      audit: createAuditLogger({
+        sink: {
+          async write(record) {
+            auditRecords.push(record);
+          },
+        },
+      }),
+      limiters: {
+        login: createRateLimiter({ limit: options.loginLimit ?? 20, windowMs: 60_000 }),
+      },
     }),
   );
   const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
@@ -64,7 +77,7 @@ async function fixture() {
     res.status(appError.status).json({ error: { code: appError.code, message: appError.message } });
   };
   app.use(errorHandler);
-  return { app, rows };
+  return { app, rows, auditRecords };
 }
 
 async function withServer<T>(app: express.Express, callback: (baseUrl: string) => Promise<T>): Promise<T> {
@@ -223,5 +236,46 @@ describe('auth router', () => {
       });
       expect(response.status).toBe(200);
     });
+  });
+
+  it('throttles repeated failed sign-ins and audits each failure', async () => {
+    const { app, auditRecords } = await fixture({ loginLimit: 3 });
+
+    await withServer(app, async (baseUrl) => {
+      const attempt = () =>
+        fetch(`${baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'creator@example.test', password: 'wrong-password-1' }),
+        });
+
+      expect((await attempt()).status).toBe(401);
+      expect((await attempt()).status).toBe(401);
+      expect((await attempt()).status).toBe(401);
+      const throttled = await attempt();
+      expect(throttled.status).toBe(429);
+      const body = (await throttled.json()) as { error: { code: string } };
+      expect(body.error.code).toBe('RATE_LIMITED');
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(auditRecords.filter((record) => record.action === 'auth.login.failed')).toHaveLength(3);
+  });
+
+  it('audits a successful sign-in with the creator id', async () => {
+    const { app, auditRecords } = await fixture();
+
+    await withServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'creator@example.test', password: PASSWORD }),
+      });
+      expect(response.status).toBe(200);
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const success = auditRecords.find((record) => record.action === 'auth.login');
+    expect(success).toMatchObject({ entity: 'Creator', entityId: CREATOR_ID });
   });
 });

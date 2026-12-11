@@ -12,6 +12,7 @@ import { assertBuyerCapability } from './dealAccess';
 import { createRuntimeHostedPayment } from './hostedPaymentRuntime';
 import type { HostedPaymentResult } from './hostedPayment';
 import { createRateLimiter } from '../rateLimit';
+import { requestAuditContext, type AuditLogger } from '../audit';
 
 const publicIdParam = z.object({ publicId: z.string().min(1).max(64) });
 
@@ -89,7 +90,8 @@ function assertOperator(req: Request): void {
 type VaultHandler = (req: Request) => Promise<Record<string, unknown>>;
 
 export interface VaultRouterDependencies {
-  authenticateCreator: typeof authenticateCreator;
+  /** Defaults to the real session/bearer check; tests inject a stub. */
+  authenticateCreator?: typeof authenticateCreator;
   /** Injectable seams for route tests; production uses the runtime defaults. */
   getDealByPublicId?: typeof prismaVaultRepository.getDealByPublicId;
   createService?: () => VaultService;
@@ -101,6 +103,8 @@ export interface VaultRouterDependencies {
   hostedPayEnabled?: boolean;
   /** Injectable for tests; defaults to the Prisma repository. */
   listOpenDisputes?: typeof prismaVaultRepository.listOpenDisputes;
+  /** Defaults to a no-op logger so existing callers and tests keep working. */
+  audit?: AuditLogger;
 }
 
 function route(handler: VaultHandler) {
@@ -123,6 +127,8 @@ export function createVaultRouter(
   dependencies: VaultRouterDependencies = { authenticateCreator },
 ) {
   const router = Router();
+  const audit: AuditLogger = dependencies.audit ?? { record: () => {} };
+  const creatorAuth = dependencies.authenticateCreator ?? authenticateCreator;
   let cached: VaultService | null = null;
   const getDeal = dependencies.getDealByPublicId ?? prismaVaultRepository.getDealByPublicId;
   const service = (): VaultService => {
@@ -193,7 +199,7 @@ export function createVaultRouter(
       if (!deal) {
         throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
       }
-      const creatorId = await dependencies.authenticateCreator(req);
+      const creatorId = await creatorAuth(req);
       if (deal.creatorId !== creatorId) {
         throw new AppError('FORBIDDEN', 'this deal belongs to a different creator', 403);
       }
@@ -209,7 +215,7 @@ export function createVaultRouter(
       if (!deal) {
         throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
       }
-      const creatorId = await dependencies.authenticateCreator(req);
+      const creatorId = await creatorAuth(req);
       if (deal.creatorId !== creatorId) {
         throw new AppError('FORBIDDEN', 'this deal belongs to a different creator', 403);
       }
@@ -225,7 +231,7 @@ export function createVaultRouter(
       if (!deal) {
         throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
       }
-      const creatorId = await dependencies.authenticateCreator(req);
+      const creatorId = await creatorAuth(req);
       if (deal.creatorId !== creatorId) {
         throw new AppError('FORBIDDEN', 'this deal belongs to a different creator', 403);
       }
@@ -264,7 +270,7 @@ export function createVaultRouter(
       if (body.role === 'PAYMENT') {
         assertBuyerCapability(req, deal);
       } else {
-        const creatorId = await dependencies.authenticateCreator(req);
+        const creatorId = await creatorAuth(req);
         if (deal.creatorId !== creatorId) {
           throw new AppError('FORBIDDEN', 'only the owning creator can fund the bond', 403);
         }
@@ -286,7 +292,14 @@ export function createVaultRouter(
         throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);
       }
       assertBuyerCapability(req, deal);
-      return { vault: await service().release(publicId) };
+      const vault = await service().release(publicId);
+      audit.record(requestAuditContext(req), {
+        action: 'deal.release',
+        entity: 'Deal',
+        entityId: publicId,
+        metadata: { status: vault.status, actor: 'buyer' },
+      });
+      return { vault };
     }),
   );
 
@@ -300,12 +313,17 @@ export function createVaultRouter(
       }
       assertBuyerCapability(req, deal);
       const body = parse(disputeBody, req.body, 'body');
-      return {
-        vault: await service().openDispute(publicId, {
-          reason: body.reason ?? null,
-          evidence: body.evidence ?? null,
-        }),
-      };
+      const vault = await service().openDispute(publicId, {
+        reason: body.reason ?? null,
+        evidence: body.evidence ?? null,
+      });
+      audit.record(requestAuditContext(req), {
+        action: 'deal.dispute.open',
+        entity: 'Deal',
+        entityId: publicId,
+        metadata: { status: vault.status },
+      });
+      return { vault };
     }),
   );
 
@@ -315,13 +333,18 @@ export function createVaultRouter(
       assertOperator(req);
       const { publicId } = parse(publicIdParam, req.params, 'publicId');
       const body = parse(resolveDisputeBody, req.body, 'body');
-      return {
-        vault: await service().resolveDispute(publicId, {
-          resolution: body.resolution,
-          note: body.note ?? null,
-          operator: 'operator',
-        }),
-      };
+      const vault = await service().resolveDispute(publicId, {
+        resolution: body.resolution,
+        note: body.note ?? null,
+        operator: 'operator',
+      });
+      audit.record(requestAuditContext(req), {
+        action: 'deal.dispute.resolve',
+        entity: 'Deal',
+        entityId: publicId,
+        metadata: { resolution: body.resolution, status: vault.status },
+      });
+      return { vault };
     }),
   );
 
@@ -348,7 +371,14 @@ export function createVaultRouter(
     route(async (req) => {
       assertOperator(req);
       const { publicId } = parse(publicIdParam, req.params, 'publicId');
-      return { vault: await service().refund(publicId) };
+      const vault = await service().refund(publicId);
+      audit.record(requestAuditContext(req), {
+        action: 'deal.refund',
+        entity: 'Deal',
+        entityId: publicId,
+        metadata: { status: vault.status },
+      });
+      return { vault };
     }),
   );
 
@@ -357,7 +387,14 @@ export function createVaultRouter(
     route(async (req) => {
       assertOperator(req);
       const { publicId } = parse(publicIdParam, req.params, 'publicId');
-      return { vault: await service().seizeBond(publicId) };
+      const vault = await service().seizeBond(publicId);
+      audit.record(requestAuditContext(req), {
+        action: 'deal.bond.seize',
+        entity: 'Deal',
+        entityId: publicId,
+        metadata: { status: vault.status, bondStatus: vault.bondStatus },
+      });
+      return { vault };
     }),
   );
 

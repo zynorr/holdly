@@ -64,7 +64,8 @@ Authorization is enforced in the API. The client-side route guard is navigation 
 |---|---|
 | No rate limiting | Login, buyer reads, and artifact downloads can be abused |
 | No CSRF middleware | Cookie mutations rely on `SameSite=Lax` and JSON bodies |
-| No audit-event writer | `AuditEvent` exists but nothing writes to it |
+| ~~No audit-event writer~~ | Fixed: `src/server/audit.ts` writes `AuditEvent` rows for sign-in success/failure, release, refund, bond seizure, and dispute open/resolve. Writes are fire-and-forget and never fail the request |
+| No CSRF token | Cookies are `SameSite=Lax` and mutations require JSON bodies; there is no token-based CSRF defence |
 | No log redaction | 5xx logs include error detail and stack traces |
 | Operator token typed into `/admin` | Anyone with the tab can act until it is closed |
 | No independent review | The vault, worker, and crypto code have not been externally audited |

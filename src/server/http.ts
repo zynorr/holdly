@@ -8,6 +8,8 @@ import { createDealsRouter } from './deals/router';
 import { createVaultRouter } from './deals/vaultRouter';
 import { createReadinessRouter, type ReadinessReport } from './readiness';
 import { createAuthRouter, sessionTtlMsFromEnv } from './auth/router';
+import { createAuditLogger, type AuditLogger } from './audit';
+import { prismaAuditSink } from './auditPrisma';
 import { idempotencyMiddleware } from './idempotency';
 import { prismaIdempotencyStore } from './idempotencyPrisma';
 import { prisma } from './db/client';
@@ -81,10 +83,17 @@ export interface CreateAppDependencies {
   reconcile?: () => Promise<ReconcileOutcome[]>;
   /** Injectable for tests; defaults to RECONCILE_TRIGGER_TOKEN. */
   reconcileToken?: string;
+  /** Injectable for tests; defaults to the Prisma-backed audit sink. */
+  audit?: AuditLogger;
 }
 
 export function createApp(dependencies: CreateAppDependencies = {}) {
   const app = express();
+  // Behind the Cloudflare Pages proxy and Tailscale Funnel, req.ip is the proxy
+  // address unless Express trusts the forwarded headers. Rate limits and audit
+  // rows key on req.ip, so this must be set for them to mean anything.
+  app.set('trust proxy', true);
+  const runtimeAudit = dependencies.audit ?? createAuditLogger({ sink: prismaAuditSink });
 
   // Assign the request id before body parsing so even a malformed body can be
   // correlated in logs and echoed back to the client.
@@ -173,10 +182,11 @@ export function createApp(dependencies: CreateAppDependencies = {}) {
         }
       },
       sessions: createSessionService({ repo: prismaSessionRepository, ttlMs: sessionTtlMsFromEnv() }),
+      audit: runtimeAudit,
     }),
   );
   app.use('/api', createDealsRouter());
-  app.use('/api', createVaultRouter());
+  app.use('/api', createVaultRouter({ audit: runtimeAudit }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

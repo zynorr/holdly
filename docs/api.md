@@ -96,4 +96,8 @@ All require `x-holdly-operator-token` matching `VAULT_OPERATOR_TOKEN`. If the en
 
 ## Not present
 
-No CORS middleware, CSRF tokens, buyer accounts, email, webhooks, card payments, M-Pesa, or RUSD endpoints. Rate limiting exists only on the hosted payment route (`HOSTED_PAY_RATE_LIMIT_PER_MINUTE`); login, reads, and other mutations are unlimited.
+No CORS middleware, CSRF tokens, buyer accounts, email, webhooks, card payments, M-Pesa, or RUSD endpoints.
+
+Rate limits: sign-in 20 attempts / 5 min per IP+email, registration 5 / 10 min per IP, session reads 120 / min per IP, hosted payment 5 / min per deal+IP. Other reads are unlimited.
+
+Every sensitive mutation writes an `AuditEvent` row (actor, action, entity, IP, user agent). Writes are fire-and-forget and cannot fail the request.
