@@ -197,10 +197,10 @@ scripts/                testnet host, payments, readiness, operator utilities
 | Dispute evidence references and the operator queue | Working; text/links only, no file uploads |
 | Hosted payment and bond funding | Working; shared testnet wallet, capped by `HOSTED_PAY_MAX_USD_CENTS` |
 | Browser encryption → R2 → verified download | Working in the deployed run |
-| Live receipts | Working (creator-side, print to PDF via browser) |
-| 48h auto-release | Implemented and tested; **not observed live** (needs a 48h wait) |
+| Live receipts | Working for creators and buyers; print to PDF via browser |
+| 48h auto-release | Working; observed live by backdating a delivered deal past the window |
 | Dispute evidence | Reason plus free-text links; file uploads are not supported |
-| Notifications, rate limiting, CSRF, audit writer | **Not implemented** |
+| Notifications, CSRF, audit writer, general rate limiting | **Not implemented** (only the hosted payment route is rate-limited) |
 | RUSD, M-Pesa, card checkout, KYC, mainnet | **Not implemented** |
 | Hosting | Live API depends on the operator machine staying awake |
 

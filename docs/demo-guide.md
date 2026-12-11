@@ -28,13 +28,13 @@ Use one account and one browser tab for the creator, plus a second tab for the b
    *Observe:* the deal is **Delivered** with ciphertext and plaintext hashes shown.
 7. **Approve and verify**: in the buyer tab, approve and download.
    *Observe:* **Released**, key revealed, and the page confirms commitment, hashes, AES-GCM, and size before saving. The file matches what you uploaded.
-8. **Open the receipt** from the creator page.
+8. **Open the receipt** from the creator page, or from the buyer status page.
    *Observe:* a live receipt with modelled fees, bond status, real invoice states, and delivery hashes. Print to PDF via the browser.
 
 ## Limits
 
 - The shared payer is a demo wallet; large deals fail by design.
-- The 48h auto-release cannot be observed in a five-minute demo.
+- The 48h auto-release needs a real wait; it was verified by backdating a delivered deal.
 - No notifications: refresh to see worker transitions.
 - Live actions need the operator host awake; fixtures do not.
 

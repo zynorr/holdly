@@ -46,6 +46,6 @@ The users are independent designers, developers, writers and small studios worki
 
 ## Scope
 
-- **Working:** accounts, capability links, drafts, dual holds, hosted payment and bond, encrypted delivery, approve/dispute with evidence references, verified download, live receipts, operator tools and dispute queue, reconcile worker.
-- **Tested but not observed live:** 48h auto-release (needs a 48h wait).
-- **Not built:** evidence file uploads, notifications, rate limiting, CSRF, audit writer, RUSD, M-Pesa, card, KYC, mainnet.
+- **Working:** accounts, capability links, drafts, dual holds, hosted payment and bond, encrypted delivery, approve/dispute with evidence references, verified download, creator and buyer receipts, operator tools and dispute queue, reconcile worker, 48h auto-release.
+- **Verified live:** the full lifecycle on CKB testnet, including auto-release (a delivered deal was backdated past the window and the worker released it).
+- **Not built:** evidence file uploads, notifications, CSRF, audit writer, general rate limiting (only the hosted payment route is limited), RUSD, M-Pesa, card, KYC, mainnet.

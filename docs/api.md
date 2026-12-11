@@ -10,7 +10,7 @@ Errors use:
 { "error": { "code": "VALIDATION_ERROR", "message": "…", "requestId": "…" } }
 ```
 
-Codes: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `EMAIL_TAKEN` 409, `INVALID_STATE` 409, `IDEMPOTENCY_CONFLICT` 409, `RATE_LIMITED` (reserved), `FIBER_UNAVAILABLE` 502, `SETTLEMENT_PENDING` 409, `INTERNAL` 500.
+Codes: `VALIDATION_ERROR` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `EMAIL_TAKEN` 409, `INVALID_STATE` 409, `IDEMPOTENCY_CONFLICT` 409, `RATE_LIMITED` 429 (hosted payments), `FIBER_UNAVAILABLE` 502, `SETTLEMENT_PENDING` 409, `INTERNAL` 500.
 
 ## Health and readiness
 
@@ -96,4 +96,4 @@ All require `x-holdly-operator-token` matching `VAULT_OPERATOR_TOKEN`. If the en
 
 ## Not present
 
-No CORS middleware, rate limiting, CSRF tokens, buyer accounts, email, webhooks, card payments, M-Pesa, or RUSD endpoints.
+No CORS middleware, CSRF tokens, buyer accounts, email, webhooks, card payments, M-Pesa, or RUSD endpoints. Rate limiting exists only on the hosted payment route (`HOSTED_PAY_RATE_LIMIT_PER_MINUTE`); login, reads, and other mutations are unlimited.

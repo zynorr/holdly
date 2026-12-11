@@ -107,7 +107,7 @@ npm test
 npm run build
 ```
 
-The suite has 265 tests across 32 files. See the README testing table for coverage.
+The suite has 274 tests across 34 files. See the README testing table for coverage.
 
 ## Troubleshooting
 
