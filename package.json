@@ -33,7 +33,8 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "postinstall": "prisma generate",
-    "evidence": "node scripts/evidence.mjs"
+    "evidence": "node scripts/evidence.mjs",
+    "testnet:peers": "node scripts/fiber-spike/connect-peers.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

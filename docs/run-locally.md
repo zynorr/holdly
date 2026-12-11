@@ -93,7 +93,12 @@ Follow [`testnet-runbook.md`](testnet-runbook.md) and
 npm run testnet:setup                    # downloads fnn + ckb-cli, writes configs and keys
 npm run testnet:node -- merchant         # terminal 1
 npm run testnet:node -- buyer            # terminal 2
+npm run testnet:peers                    # reconnect the two nodes (safe to repeat)
 ```
+
+`npm run testnet:peers` matters: a Fiber channel can report `ChannelReady` while the
+peer link is gone, and then `send_payment` fails with `max outbound liquidity 0`.
+The script reconnects both directions and exits `0` only when each side sees a peer.
 
 `setup-nodes.mjs` pins Fiber **v0.10.1** and downloads the release binary for
 your platform, edits the bundled testnet config, generates a key per node (in

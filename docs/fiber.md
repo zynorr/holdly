@@ -67,6 +67,8 @@ The 7-day cancel test left a `RemoveAckConfirmed` pending TLC for `0xf4c608…` 
 
 Run that on the buyer (target = merchant P2P `8238`) and the mirror on the merchant (target `8228`). `connect_peer` by pubkey only works when the address is already known, which a fresh restart does not guarantee.
 
+`npm run testnet:peers` does exactly this for both directions, is idempotent, and exits non-zero when a peer is still missing. The Windows host launchers call it at logon and every two minutes, because this failure mode otherwise looks like a working node.
+
 Secrets (node keys, RPC passwords, preimages) are **not** in this file. They live in the gitignored `scripts/fiber-spike/.env.local` and `node-*/ckb/key`.
 
 ---
