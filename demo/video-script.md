@@ -1,18 +1,21 @@
 # Holdly — 3-minute demo video
 
-Target length **3:00**, rendered at **3:00**. 1920×1080, 30 fps. Live screen recording of the deployed app with a male voiceover. **No captions.**
+Target length **3:00**, rendered at **2:56**. 1920×1080, 30 fps. Live screen recording of the deployed app with a male voiceover. **No captions.** Each voiceover block is fitted to the scene it describes; the footage is not globally sped up.
 
 **Output:** [`holdly-demo.mp4`](holdly-demo.mp4) · narration [`narration.json`](narration.json)
 Footage is captured from the deployed app at `https://holdly.pages.dev`; terminal shots show real command output.
 
 | Time | Beat | On screen |
 |---|---|---|
-| 0:00–0:15 | The problem | Landing hero, scrolling |
-| 0:15–0:35 | Introducing the solution | `/demo` gallery, scrolling |
-| 0:35–1:40 | Product demonstration | Typing sign-up, creating a deal, preparing the hold, buyer paying, funding the bond, encrypted delivery, approval, verified download |
-| 1:40–2:15 | Technical implementation | Real terminal window: `npm test`, `/api/ready`, worker log |
-| 2:15–2:40 | Differentiation and impact | Receipt and workspace |
-| 2:40–3:00 | Closing | End card with links |
+| 0:00–0:36 | The problem and the solution | Landing hero and `/demo` gallery, scrolling |
+| 0:36–0:47 | Creator account | Typing sign-up, landing on the dashboard |
+| 0:47–1:04 | Create a deal and prepare the hold | Deal form, delivery key shown once, Fiber invoice open |
+| 1:04–1:15 | Buyer pays | Capability link, checkout, hosted testnet payment |
+| 1:15–1:29 | Bond and delivery | Bond funded, encrypted file uploaded |
+| 1:29–1:45 | Approval and download | Buyer approves, key revealed, file verified locally |
+| 1:45–1:48 | Receipt | Live receipt |
+| 1:48–2:25 | Technical implementation | Real terminal window: `npm test`, `/api/ready`, worker log |
+| 2:25–2:56 | Differentiation and closing | End card with repository and demo links |
 
 ## Narration (final)
 
@@ -55,6 +58,6 @@ We built Holdly so freelancers and clients can move first safely. This is Holdly
 - Male voice: Microsoft David Desktop (en-US), generated locally.
 - No captions: the video is a direct screen recording, not a slideshow.
 - Footage: the deployed app driven in a real headless Edge session — typing, scrolling, clicking, switching to the buyer tab — during a live testnet deal (`GCSP4Y3NGTTB`), plus a real terminal window (`npm test`, `/api/ready`, worker log).
-- The 204.8 s raw cut is paced to 180.0 s to match the voiceover.
-- Regenerate: `node scripts/demo-video/capture-live.mjs`, then `demo/record-terminal.ps1`, then `node scripts/demo-video/build-live.mjs` (requires Edge and ffmpeg under `tools/ffmpeg`).
+- Voice matching: the narration is generated per scene and each clip is trimmed of idle waits, then fitted to its own audio block. No global speed-up.
+- Regenerate: `node scripts/demo-video/capture-live.mjs`, `capture-intro.mjs`, `demo/record-terminal.ps1`, then `node scripts/demo-video/build-matched.mjs` (requires Edge and ffmpeg under `tools/ffmpeg`).
 - All money shown is CKB testnet; no real funds.
