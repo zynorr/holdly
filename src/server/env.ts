@@ -79,6 +79,9 @@ const envSchema = z.object({
   // a tester does not need a local Fiber CLI. Disabled unless explicitly enabled.
   HOSTED_PAY_ENABLED: booleanFlag(false),
   HOSTED_PAY_MAX_USD_CENTS: z.coerce.number().int().min(1).max(10_000_000).default(100_000),
+  // Optional comma-separated allowlist; when set, only these public IDs can pay.
+  HOSTED_PAY_ALLOWED_DEAL_IDS: optionalString,
+  HOSTED_PAY_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(5),
   // Browser creator-session lifetime. Sessions are stored hashed in PostgreSQL
   // and delivered through an httpOnly cookie.
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24 * 90).default(168),

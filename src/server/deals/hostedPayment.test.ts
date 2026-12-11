@@ -136,6 +136,24 @@ describe('payInvoiceFromWallet', () => {
     ).rejects.toMatchObject({ code: 'INVALID_STATE' });
   });
 
+  it('refuses a deal outside the hosted allowlist', async () => {
+    const overrides = deps({ allowedPublicIds: new Set(['OTHER_DEAL']) });
+
+    await expect(
+      payInvoiceFromWallet(overrides, { publicId: 'PUBLIC1', role: 'PAYMENT' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(overrides.sendPayment).not.toHaveBeenCalled();
+  });
+
+  it('blocks a second attempt while the first is in flight', async () => {
+    const overrides = deps({ claimAttempt: () => false });
+
+    await expect(
+      payInvoiceFromWallet(overrides, { publicId: 'PUBLIC1', role: 'PAYMENT' }),
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+    expect(overrides.sendPayment).not.toHaveBeenCalled();
+  });
+
   it('returns 404 for an unknown deal', async () => {
     const overrides = deps({ getDeal: async () => null });
 

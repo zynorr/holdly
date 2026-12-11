@@ -11,8 +11,14 @@ import { authorizeDealAccess } from './dealAccess';
 import { assertBuyerCapability } from './dealAccess';
 import { createRuntimeHostedPayment } from './hostedPaymentRuntime';
 import type { HostedPaymentResult } from './hostedPayment';
+import { createRateLimiter } from '../rateLimit';
 
 const publicIdParam = z.object({ publicId: z.string().min(1).max(64) });
+
+const hostedPayLimiter = createRateLimiter({
+  limit: env.HOSTED_PAY_RATE_LIMIT_PER_MINUTE,
+  windowMs: 60_000,
+});
 
 const paymentHoldBody = z.object({
   deliveryKeyCommitment: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
@@ -240,6 +246,14 @@ export function createVaultRouter(
       }
       const { publicId } = parse(publicIdParam, req.params, 'publicId');
       const body = parse(hostedPayBody, req.body, 'body');
+      const requester = req.ip ?? 'unknown';
+      if (!hostedPayLimiter.tryConsume(`${publicId}:${requester}`)) {
+        throw new AppError(
+          'RATE_LIMITED',
+          'too many hosted payment attempts for this deal; wait a minute',
+          429,
+        );
+      }
       const deal = await getDeal(publicId);
       if (!deal) {
         throw new AppError('NOT_FOUND', `No deal found for public id ${publicId}`, 404);

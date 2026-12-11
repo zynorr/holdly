@@ -12,6 +12,10 @@ export interface HostedPaymentDeps {
   /** Reads the merchant-side invoice state. */
   getInvoiceState(paymentHash: string): Promise<FiberInvoiceState>;
   maxUsdCents: number;
+  /** When set, only these deal public IDs may use the hosted payer. */
+  allowedPublicIds?: ReadonlySet<string>;
+  /** Returns false when an attempt for this invoice is already in flight. */
+  claimAttempt?: (paymentHash: string) => boolean;
   pollAttempts?: number;
   pollIntervalMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -53,6 +57,14 @@ export async function payInvoiceFromWallet(
     );
   }
 
+  if (
+    deps.allowedPublicIds &&
+    deps.allowedPublicIds.size > 0 &&
+    !deps.allowedPublicIds.has(deal.publicId)
+  ) {
+    throw new AppError('FORBIDDEN', 'this deal is not enabled for hosted payments', 403);
+  }
+
   const amountUsdCents = input.role === 'PAYMENT' ? deal.amountMinor : deal.bondAmountMinor;
   if (amountUsdCents > BigInt(deps.maxUsdCents)) {
     throw new AppError(
@@ -81,6 +93,14 @@ export async function payInvoiceFromWallet(
   }
   if (!invoice.invoiceString) {
     throw new AppError('INVALID_STATE', 'invoice string is not available yet', 409);
+  }
+
+  if (deps.claimAttempt && !deps.claimAttempt(invoice.paymentHash)) {
+    throw new AppError(
+      'RATE_LIMITED',
+      'a payment attempt for this invoice is already in progress; wait two minutes',
+      429,
+    );
   }
 
   const payment = await deps.sendPayment({ invoice: invoice.invoiceString });
