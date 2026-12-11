@@ -72,14 +72,7 @@ export default function App() {
               </RequireCreatorSession>
             }
           />
-          <Route
-            path="/deals/:id/receipt"
-            element={
-              <RequireCreatorSession>
-                <ReceiptPage />
-              </RequireCreatorSession>
-            }
-          />
+          <Route path="/deals/:id/receipt" element={<ReceiptPage />} />
           <Route path="/d/:token" element={<PublicDealPage />} />
           <Route path="/d/:token/pay" element={<MockCheckoutPage />} />
           <Route path="/d/:token/status" element={<ClientStatusPage />} />

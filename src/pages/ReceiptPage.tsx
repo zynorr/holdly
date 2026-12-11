@@ -10,7 +10,7 @@ import { formatDateTimeUtc, getDealById, isDealState } from '../features/deals/m
 import { calculateDealFees } from '../features/deals/money';
 import { buildLiveReceipt, type LiveReceiptModel } from '../features/deals/receipt';
 import type { Deal } from '../features/deals/types';
-import { getPublicDeal, getVault, type ApiDeal, type VaultProjection } from '../lib/api';
+import { getPublicDeal, getVault, captureBuyerTokenFromHash, type ApiDeal, type VaultProjection } from '../lib/api';
 
 function ReceiptRow({
   label,
@@ -54,6 +54,8 @@ export function ReceiptPage() {
 
   useEffect(() => {
     if (!id || fixtureDeal) return;
+    // A buyer can open this receipt with /deals/<id>/receipt#k=<token>.
+    captureBuyerTokenFromHash(id);
     let cancelled = false;
     setLoading(true);
     void (async () => {

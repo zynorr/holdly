@@ -32,9 +32,19 @@ import {
   getPublicDeal,
   getVault,
   openDealDispute,
+  readBuyerToken,
   type ApiDeal,
   type VaultProjection,
 } from '../lib/api';
+
+/**
+ * Live receipts need the buyer capability. It travels in the fragment so the
+ * server never sees it in request logs.
+ */
+function liveReceiptHref(publicId: string): string {
+  const token = readBuyerToken(publicId);
+  return token ? `/deals/${publicId}/receipt#k=${token}` : `/deals/${publicId}/receipt`;
+}
 
 function LiveClientStatus({
   publicId,
@@ -115,12 +125,36 @@ function LiveClientStatus({
               <StateBadge state="RELEASED" />
             </div>
           </CardHeader>
-          <CardContent className="pt-5">
+          <CardContent className="pt-5 space-y-4">
             {vault.delivery?.ciphertextStored ? (
               <BuyerDeliveryCard publicId={publicId} manifest={manifest} paymentHash={paymentHash} />
             ) : (
               <p className="text-sm text-[#574E47]">The delivery metadata is present, but the encrypted artifact is not stored yet.</p>
             )}
+            <Link to={liveReceiptHref(publicId)} className={buttonClasses('outline', 'md')}>
+              <Receipt className="h-4 w-4" aria-hidden="true" />
+              <span>Open settlement receipt</span>
+            </Link>
+          </CardContent>
+        </Card>
+      ) : state === 'REFUNDED' ? (
+        <Card>
+          <CardHeader className="border-b border-dashed border-[#DDD7CE]">
+            <div className="flex items-start gap-3">
+              <RotateCcw className="h-5 w-5 text-[#574E47] mt-0.5 shrink-0" aria-hidden="true" />
+              <div>
+                <CardTitle>Payment refunded — hold cancelled</CardTitle>
+                <CardDescription>
+                  The buyer payment hold was cancelled on CKB testnet. No funds were transferred to the creator.
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-5">
+            <Link to={liveReceiptHref(publicId)} className={buttonClasses('outline', 'md')}>
+              <Receipt className="h-4 w-4" aria-hidden="true" />
+              <span>Open refund receipt</span>
+            </Link>
           </CardContent>
         </Card>
       ) : state === 'DELIVERED' ? (
