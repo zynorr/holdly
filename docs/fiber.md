@@ -536,7 +536,17 @@ Then repeat the same `send_payment` → `Received` → `settle_invoice` / `cance
 
 ## 8. Reproduction
 
-Setup and node scripts are in `scripts/fiber-spike/`:
+Setup and node scripts are in `scripts/fiber-spike/`.
+
+**Cross-platform (macOS, Linux, Windows):**
+
+```bash
+npm run testnet:setup                 # downloads fnn v0.10.1 + ckb-cli, writes configs and keys
+npm run testnet:node -- buyer         # terminal 1
+npm run testnet:node -- merchant      # terminal 2
+```
+
+**Windows autostart variant (background, survives reboots):**
 
 ```powershell
 .\setup-nodes.ps1
@@ -544,6 +554,12 @@ Setup and node scripts are in `scripts/fiber-spike/`:
 .\start-node.ps1 -Node merchant   # terminal 2
 .\status.ps1
 ```
+
+The Node setup pins the same Fiber release and applies the same config edits, so
+both paths produce equivalent nodes. `addresses.json` records the testnet
+address per node on a fresh setup; an existing key written by `fnn` is in its own
+binary keystore, so the script prints the `ckb-cli key-info` command instead of
+guessing.
 
 Funding:
 

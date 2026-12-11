@@ -87,20 +87,27 @@ Everything except the chain settlement is production code.
 ## C. Real CKB testnet
 
 Follow [`testnet-runbook.md`](testnet-runbook.md) and
-[`fiber.md`](fiber.md). Short version on Windows:
+[`fiber.md`](fiber.md). Short version, works on macOS, Linux, and Windows:
 
-```powershell
-# one-time: generate node configs and keys
-.\scripts\fiber-spike\setup-nodes.ps1
-# each in its own terminal
-.\scripts\fiber-spike\start-node.ps1 -Node merchant
-.\scripts\fiber-spike\start-node.ps1 -Node buyer
+```bash
+npm run testnet:setup                    # downloads fnn + ckb-cli, writes configs and keys
+npm run testnet:node -- merchant         # terminal 1
+npm run testnet:node -- buyer            # terminal 2
 ```
 
-Then fund both nodes from https://faucet.nervos.org/ and open a buyer→merchant
-channel (`npm run testnet:public-node` can open one to a public relay instead).
-Set `FIBER_MODE=fiber` (the default) and point `FIBER_RPC_URL` /
+`setup-nodes.mjs` pins Fiber **v0.10.1** and downloads the release binary for
+your platform, edits the bundled testnet config, generates a key per node (in
+`node-*/ckb/key`, never committed), and writes throwaway node passwords to
+`scripts/fiber-spike/.env.local`. Addresses land in
+`scripts/fiber-spike/addresses.json`.
+
+Then fund both addresses from https://faucet.nervos.org/ and open a
+buyer→merchant channel (`npm run testnet:public-node` can open one to a public
+relay instead). Set `FIBER_MODE=fiber` (the default) and point `FIBER_RPC_URL` /
 `FIBER_BUYER_RPC_URL` at the two nodes.
+
+Windows keeps the original PowerShell helpers, which also run the nodes as
+autostart background tasks (`npm run host:install`).
 
 ## What mode B deliberately does not do
 

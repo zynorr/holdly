@@ -25,6 +25,8 @@
     "demo:live": "node scripts/run-live-demo.mjs",
     "testnet:pay": "tsx scripts/testnet-pay-invoice.ts",
     "testnet:public-node": "tsx scripts/fiber-public-node.ts",
+    "testnet:setup": "node scripts/fiber-spike/setup-nodes.mjs",
+    "testnet:node": "node scripts/fiber-spike/run-node.mjs",
     "testnet:host": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-testnet-host.ps1",
     "testnet:host:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-testnet-host.ps1",
     "host:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-autostart.ps1",
