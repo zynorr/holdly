@@ -331,7 +331,7 @@ The API never receives plaintext: it stores ciphertext, manifest, hashes and an 
 
 ## Team and links
 
-Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [holdly-demo.mp4](demo/holdly-demo.mp4) — 3:21, a live screen recording of deal `YE7TEUDTULDL` from sign-up to verified download, with a voiceover that names the one assisted step.
+Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [holdly-demo.mp4](demo/holdly-demo.mp4) — 2:51, a live screen recording of deal `YE7TEUDTULDL` from sign-up to verified download, with a voiceover that names the one assisted step.
 
 [Live demo](https://holdly.pages.dev) · [Repository](https://github.com/zynorr/holdly) · [Evidence](#evidence-you-can-check)
 

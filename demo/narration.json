@@ -3,13 +3,13 @@
     "id": "01-problem",
     "kind": "image",
     "image": "01-landing.png",
-    "text": "Freelancers and clients across borders want the same thing: payment after delivery. The client won't pay first, and the creator won't hand over the work first. Platform escrow takes custody and adds fees. Contract escrow needs a wallet, gas, and a contract per deal."
+    "text": "Freelancers and clients both want payment after delivery. The client won't pay first. The creator won't hand over the work first. Platform escrow takes custody and adds fees. Contract escrow needs a wallet and a contract per deal."
   },
   {
     "id": "02-solution",
     "kind": "image",
     "image": "02-gallery.png",
-    "text": "That's why we built Holdly. Holdly is escrow for freelance work on CKB Fiber. Two hold invoices, the buyer's payment and the creator's fifteen percent bond, plus a delivery key that stays sealed until release. No smart contract is deployed. Let me show you how it works."
+    "text": "So we built Holdly: escrow for freelance work on CKB Fiber. Two hold invoices, the buyer's payment and the creator's fifteen percent bond, plus a delivery key sealed until release. No smart contract to deploy."
   },
   {
     "id": "03-signup",
@@ -39,13 +39,13 @@
     "id": "07-pay",
     "kind": "image",
     "image": "09-checkout.png",
-    "text": "The buyer opens the capability link and pays the real testnet invoice. The invoice exists before the file does."
+    "text": "The buyer opens the capability link and pays the real testnet invoice."
   },
   {
     "id": "08-paid",
     "kind": "image",
     "image": "10-paid.png",
-    "text": "The shared demo wallet sends it, the one assisted step here, since the payer is an operator node, not the reviewer's wallet. The payment itself is real on testnet. Receipt is recorded, and the worker issues the bond."
+    "text": "The shared demo wallet sends it, the one assisted step here. The payment is real on testnet; the wallet is the operator's."
   },
   {
     "id": "09-bond",
@@ -86,7 +86,7 @@
   {
     "id": "15-technical",
     "kind": "terminal",
-    "text": "Behind the scenes: React and Vite on Cloudflare Pages, an Express API with a Prisma vault on PostgreSQL, and two Fiber v0.10.1 nodes on CKB testnet. The payment hash is created before the deliverable exists, and a reconcile worker advances the deal from Fiber state, including a forty-eight-hour auto-release. Here is real evidence: two hundred eighty-seven passing tests, readiness green across database, Fiber, storage, keys and auth, and the worker running."
+    "text": "Real command output from the running stack: two hundred eighty-seven tests pass across thirty-six files, the readiness endpoint reports database, Fiber, S3 storage, preimage key, creator auth and operator auth all green, and the reconcile worker logs the bond and lock transitions for this deal."
   },
   {
     "id": "16-differentiation",

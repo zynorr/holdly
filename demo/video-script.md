@@ -1,6 +1,6 @@
 # Holdly — 3-minute demo video
 
-Rendered at **3:21** (201.7s). 1920×1080, 30 fps. Live screen recording of the deployed app with a male voiceover. **No captions.** Each voiceover block is fitted to the scene it describes; the footage is not globally sped up.
+Rendered at **2:51** (170.9s). 1920×1080, 30 fps. Live screen recording of the deployed app with a male voiceover. **No captions.** Each voiceover block is fitted to the scene it describes; the footage is not globally sped up.
 
 **Output:** [`holdly-demo.mp4`](holdly-demo.mp4) · narration [`narration.json`](narration.json)
 Footage is captured from the deployed app at `https://holdly.pages.dev`; terminal shots show real command output.
@@ -57,7 +57,7 @@ We built Holdly so freelancers and clients can move first safely. This is Holdly
 
 - Male voice: Microsoft David Desktop (en-US), generated locally.
 - No captions: the video is a direct screen recording, not a slideshow.
-- Footage: the deployed app driven in a real headless Edge session — typing, scrolling, clicking, switching to the buyer tab — during a live testnet deal (`YE7TEUDTULDL`, which finished RELEASED with the bond returned), plus a real terminal window (`npm test`, `/api/ready`, worker log).
+- Footage: the deployed app driven in a real headless Edge session — typing, scrolling, clicking, switching to the buyer tab — during a live testnet deal (`YE7TEUDTULDL`, which finished RELEASED with the bond returned), plus the real command output for `npm test`, `/api/ready` and the worker log.
 - Voice matching: the narration is generated per scene and each clip is trimmed of idle waits, then fitted to its own audio block. No global speed-up.
 - Regenerate: `node scripts/demo-video/capture-live.mjs`, `capture-intro.mjs`, `demo/record-terminal.ps1`, then `node scripts/demo-video/build-matched.mjs` (requires Edge and ffmpeg under `tools/ffmpeg`).
 - All money shown is CKB testnet; no real funds.
@@ -71,3 +71,9 @@ The pay scene ends on the buyer's checkout showing `invoice RECEIVED` and "Payme
 - The buyer payment and the bond payment are sent from the operator's **shared demo wallet**, because a reviewer does not bring a Fiber wallet. The payments themselves are real CKB testnet payments; the checkout states this on screen.
 - Nothing else is mocked: invoice creation, receipt, bond issuance, settlement, encryption, storage and the verified download all run against the live API and nodes.
 - Card checkout, M-Pesa, KYC and mainnet do not exist in the product and are not shown.
+
+## Encoding and pacing notes
+
+- The scenes are joined with ffmpeg's concat **filter**, then encoded as one continuous 30 fps timeline. A stream-copy concat produced thousands of backwards presentation timestamps and froze players mid-file.
+- No scene freezes the picture: where narration is longer than the footage the clip is slowed (max 1.3x); where footage is longer it is trimmed from the head so the payoff stays.
+- The technical segment is a rendered still of the real command output captured from this machine, not a desktop recording. A window capture kept leaking the operator's desktop into frame.
