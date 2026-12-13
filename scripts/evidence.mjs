@@ -77,7 +77,7 @@ async function main() {
   console.log('On-chain channel funding');
   console.log('  tx    0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037');
   console.log('  block 0x0549c11a18eab29d1f05b85f12c882037e7f938dccab5896287c8f0a5a2e60d3');
-  console.log('  link  https://explorer.nervos.org/transaction/0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037\n');
+  console.log('  link  https://testnet.explorer.nervos.org/transaction/0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037\n');
 
   console.log('Invoices');
   let reachable = false;

@@ -219,7 +219,7 @@ block `0x0549c11a18eab29d1f05b85f12c882037e7f938dccab5896287c8f0a5a2e60d3`.
 | Committed in block | `0x0549c11a18eab29d1f05b85f12c882037e7f938dccab5896287c8f0a5a2e60d3` |
 | Channel outpoint (both nodes) | `0x95589441…037000000000` — output 0, **600 CKB**, locked by Fiber's funding script |
 | Channel id (both nodes) | `0x46ebe88dc6bd2387246c1b8c69853fa0d1ff771e5acd8f47bfc3c2141770a0eb` |
-| Explorer | https://explorer.nervos.org/transaction/0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037 |
+| Explorer | https://testnet.explorer.nervos.org/transaction/0x9558944128331e6fc141aba8c4994dab48043374aaa58bad3d32fe0c887a6037 |
 
 Decoding that transaction shows output 0 paying 600 CKB to Fiber's funding lock
 (`0x6c67887f…`), with change to both node addresses — and `list_channels` on both
