@@ -49,3 +49,7 @@ tools/demo-profile*
 
 demo/live/
 
+
+# Demo videos are hosted on Loom; only the stills are committed
+demo/*.mp4
+

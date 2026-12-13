@@ -2,7 +2,9 @@
 
 Rendered at **2:51** (170.9s). 1920×1080, 30 fps. Live screen recording of the deployed app with a male voiceover. **No captions.** Each voiceover block is fitted to the scene it describes; the footage is not globally sped up.
 
-**Output:** [`holdly-demo.mp4`](holdly-demo.mp4) · narration [`narration.json`](narration.json)
+**Published video:** https://www.loom.com/share/79f159139cc14c9c99e619ea990b384e
+
+**Local build assets:** `narration.json` plus `scripts/demo-video/`. The MP4 is not committed (`demo/*.mp4` is gitignored).
 Footage is captured from the deployed app at `https://holdly.pages.dev`; terminal shots show real command output.
 
 | Time | Beat | On screen |

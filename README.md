@@ -6,7 +6,7 @@
 
 Escrow without a smart contract: two Fiber hold invoices, a committed delivery key, and a buyer who verifies the file before keeping it.
 
-[Live demo](https://holdly.pages.dev) · [Demo video](demo/holdly-demo.mp4) · [Verify the evidence](#evidence-you-can-check)
+[Live demo](https://holdly.pages.dev) · [Demo video](https://www.loom.com/share/79f159139cc14c9c99e619ea990b384e) · [Verify the evidence](#evidence-you-can-check)
 
 ![Tests](https://img.shields.io/badge/tests-287%20passing-146C43)
 ![Network](https://img.shields.io/badge/network-CKB%20testnet-B33F16)
@@ -64,7 +64,7 @@ The rules live in `src/server/deals/vaultService.ts`; the sequence diagram below
 
 ## Screenshots
 
-Real captures from the deployed app (deal `8IERNYRSCU8T`). Prefer motion? Watch the [3-minute demo](demo/holdly-demo.mp4), recorded live in the product with a voiceover:
+Real captures from the deployed app (deal `8IERNYRSCU8T`). Prefer motion? [Watch the demo on Loom](https://www.loom.com/share/79f159139cc14c9c99e619ea990b384e), recorded live in the product with a voiceover:
 
 [Landing](docs/assets/screenshots/landing.png) · [Sign-up](docs/assets/screenshots/signup.png) · [Checkout open](docs/assets/screenshots/checkout-open.png) · [Checkout paying](docs/assets/screenshots/checkout-paying.png) · [Invoice received](docs/assets/screenshots/checkout-paid.png) · [Bond funded](docs/assets/screenshots/bond-funded.png) · [Delivered](docs/assets/screenshots/delivered.png) · [Released](docs/assets/screenshots/released.png) · [Verified download](docs/assets/screenshots/download-verified.png) · [Live receipt](docs/assets/screenshots/live-receipt.png)
 
@@ -331,7 +331,7 @@ The API never receives plaintext: it stores ciphertext, manifest, hashes and an 
 
 ## Team and links
 
-Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [holdly-demo.mp4](demo/holdly-demo.mp4) — 2:51, a live screen recording of deal `YE7TEUDTULDL` from sign-up to verified download, with a voiceover that names the one assisted step.
+Solo submission by [`@zynorr`](https://github.com/zynorr). Demo video: [watch on Loom](https://www.loom.com/share/79f159139cc14c9c99e619ea990b384e).
 
 [Live demo](https://holdly.pages.dev) · [Repository](https://github.com/zynorr/holdly) · [Evidence](#evidence-you-can-check)
 
